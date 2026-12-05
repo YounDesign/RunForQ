@@ -1,0 +1,10 @@
+OBTENIR L'APK (sans rien installer sur ton PC)
+1. Crée un compte sur github.com (gratuit) puis "New repository" (ex: fractionne).
+2. Clique "uploading an existing file" et glisse TOUT le contenu de ce dossier
+   (y compris le dossier .github : il est caché, active "afficher les fichiers cachés").
+   Valide avec "Commit changes".
+3. Onglet "Actions" -> "Build APK" -> attends ~5 minutes que ce soit vert.
+4. Clique sur le run, en bas "Artifacts" -> "Fractionne-APK" : télécharge, dézippe, tu as app-debug.apk.
+5. Envoie l'APK sur ton Android, ouvre-le (autorise "sources inconnues"), installe.
+6. Au premier lancement de séance, accepte la localisation "précise" -> choisis
+   "Pendant l'utilisation de l'appli".
