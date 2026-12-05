@@ -137,7 +137,7 @@ th:first-child,td:first-child{text-align:left}
   </div>
 
   <button class="main" id="go">▶ Démarrer la séance</button>
-  <p class="hint">Garde l'écran allumé et l'appli au premier plan pendant la séance : c'est ce qui permet au GPS de continuer à enregistrer.</p>
+  <p class="hint">Tu peux verrouiller l'écran : l'enregistrement continue (une notification « Fractionné en cours » s'affiche). Dans le navigateur, garde l'écran allumé.</p>
 
   <h2>Mes séances enregistrées</h2>
   <div id="tpls" class="card"></div>
@@ -416,12 +416,41 @@ $('#stop').addEventListener('click',()=>{
 });
 
 /* ---------- GPS ---------- */
-function startGPS(){
-  if(!navigator.geolocation){ $('#gpsmsg').textContent='GPS indisponible sur cet appareil'; return; }
+let bgPlugin=null, bgId=null;
+async function startGPS(){
   $('#gpsmsg').textContent='📍 Recherche du signal GPS…';
+  if(isNative()){
+    try{
+      bgPlugin=nativePlugin('BackgroundGeolocation');
+      if(!bgPlugin) throw new Error('plugin absent');
+      bgId=await bgPlugin.addWatcher({
+        backgroundTitle:'Fractionné en cours',
+        backgroundMessage:'Enregistrement GPS de ta séance',
+        requestPermissions:true, stale:false, distanceFilter:0
+      },(loc,err)=>{
+        if(err){
+          $('#gpsmsg').textContent='⚠️ GPS : '+(err.code==='NOT_AUTHORIZED'?'permission refusée (autorise la localisation dans les réglages)':(err.message||err.code));
+          if(err.code==='NOT_AUTHORIZED' && confirm('La localisation est refusée. Ouvrir les réglages de l’appli ?')) { try{ bgPlugin.openSettings(); }catch(e){} }
+          return;
+        }
+        if(!loc) return;
+        onPos({coords:{latitude:loc.latitude,longitude:loc.longitude,accuracy:loc.accuracy,altitude:loc.altitude},timestamp:loc.time||Date.now()});
+      });
+      return;
+    }catch(e){
+      bgPlugin=null; bgId=null;
+      toast('GPS arrière-plan indisponible ('+((e&&e.message)||e)+') : GPS simple, garde l’écran allumé.',6000);
+    }
+  }
+  if(!navigator.geolocation){ $('#gpsmsg').textContent='GPS indisponible sur cet appareil'; return; }
   watchId=navigator.geolocation.watchPosition(onPos,
     e=>{ $('#gpsmsg').textContent='⚠️ GPS : '+(e.code===1?'permission refusée':e.message); },
     {enableHighAccuracy:true,maximumAge:0,timeout:20000});
+}
+function stopGPS(){
+  if(watchId!=null){ try{ navigator.geolocation.clearWatch(watchId); }catch(e){} watchId=null; }
+  if(bgPlugin&&bgId!=null){ try{ bgPlugin.removeWatcher({id:bgId}); }catch(e){} }
+  bgPlugin=null; bgId=null;
 }
 function onPos(p){
   const c=p.coords;
@@ -438,6 +467,7 @@ function onPos(p){
   }
   R.last=pt; R.pts.push(pt);
   checkAlerts();
+  tick();
 }
 function hav(a,b){
   const Rr=6371000, r=x=>x*Math.PI/180;
@@ -483,7 +513,7 @@ function finish(){
   R.elapsed[R.i]= ph.mode==='time' ? Math.min(e,ph.target) : e;
   R.ended=new Date();
   clearInterval(timer); timer=null;
-  if(watchId!=null){ navigator.geolocation.clearWatch(watchId); watchId=null; }
+  stopGPS();
   try{ wake&&wake.release(); }catch(e){} wake=null;
   document.body.className='';
   tone(880,.2); tone(1175,.35,.25); if(cfg.vib) vib([300,100,300,100,500]);
