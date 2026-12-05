@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Fractionné</title>
+<style>
+:root{--bg:#111827;--card:#1f2937;--txt:#f9fafb;--mut:#9ca3af;--acc:#22d3ee;--warm:#f59e0b;--work:#ef4444;--rest:#22c55e;--cool:#3b82f6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;transition:background .3s;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+body.warm{background:#78450a}body.work{background:#991b1b}body.rest{background:#14532d}body.cool{background:#1e3a8a}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:8px 0 16px}
+h2{font-size:1.05rem;margin:20px 0 8px;color:var(--mut);font-weight:600}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:.8rem;color:var(--mut);margin-bottom:4px}
+input[type=number]{width:100%;font-size:1.2rem;padding:10px;border-radius:10px;border:1px solid #374151;background:#111827;color:var(--txt)}
+.row{display:flex;align-items:center;justify-content:space-between;padding:8px 0}
+.row input{width:22px;height:22px}
+button{font:inherit;border:0;border-radius:12px;padding:14px 18px;font-weight:600;color:#fff;background:#374151;cursor:pointer}
+button.main{background:var(--acc);color:#082f49;font-size:1.2rem;width:100%;padding:18px}
+button.sm{padding:8px 12px;font-size:.85rem}
+button.danger{background:#b91c1c}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.presets button{padding:8px 12px;font-size:.85rem}
+.hint{color:var(--mut);font-size:.85rem;margin:6px 0}
+.hidden{display:none!important}
+/* run */
+#run{text-align:center}
+#phase{font-size:1.6rem;font-weight:700;margin-top:18px;letter-spacing:.5px}
+#sub{color:#ffffffb0;margin-top:4px}
+#time{font-size:6.5rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;margin:10px 0}
+.bar{height:10px;background:#ffffff30;border-radius:5px;overflow:hidden;margin:6px 0 18px}
+.bar>i{display:block;height:100%;width:0;background:#fff;transition:width .2s linear}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.stats div{background:#00000040;border-radius:12px;padding:10px}
+.stats b{display:block;font-size:1.3rem}
+.stats span{font-size:.75rem;color:#ffffffb0}
+.ctrl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.ctrl button{background:#00000055}
+#gpsmsg{margin-top:14px;font-size:.85rem;color:#ffffffb0}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{padding:6px 4px;text-align:right;border-bottom:1px solid #374151}
+th:first-child,td:first-child{text-align:left}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.big div{background:var(--card);border-radius:14px;padding:14px;text-align:center}
+.big b{display:block;font-size:1.6rem}
+.big span{color:var(--mut);font-size:.8rem}
+.hist{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #374151;gap:8px}
+.hist small{color:var(--mut);display:block}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<main>
+
+<!-- RÉGLAGES -->
+<section id="setup">
+  <h1>🏃 Fractionné</h1>
+  <div class="presets">
+    <button data-p="30,30,10">30/30 ×10</button>
+    <button data-p="30,60,8">30/60 ×8</button>
+    <button data-p="45,15,8">45/15 ×8</button>
+    <button data-p="60,60,6">1'/1' ×6</button>
+    <button data-p="20,10,8">Tabata</button>
+    <button data-p="180,90,5">3'/1'30 ×5</button>
+  </div>
+  <div class="card">
+    <div class="grid">
+      <div><label>Effort (secondes)</label><input id="work" type="number" min="5" inputmode="numeric"></div>
+      <div><label>Récupération (secondes)</label><input id="rest" type="number" min="0" inputmode="numeric"></div>
+      <div><label>Nombre de répétitions</label><input id="rounds" type="number" min="1" inputmode="numeric"></div>
+      <div><label>&nbsp;</label><div class="hint" id="total"></div></div>
+      <div><label>Échauffement (minutes)</label><input id="warm" type="number" min="0" inputmode="numeric"></div>
+      <div><label>Retour au calme (minutes)</label><input id="cool" type="number" min="0" inputmode="numeric"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="row"><span>📍 Enregistrer le GPS (export GPX)</span><input id="gps" type="checkbox"></div>
+    <div class="row"><span>🔔 Bips sonores</span><input id="sound" type="checkbox"></div>
+    <div class="row"><span>🗣️ Annonces vocales</span><input id="voice" type="checkbox"></div>
+  </div>
+  <button class="main" id="go">▶ Démarrer la séance</button>
+  <p class="hint">Garde l'écran allumé et l'appli au premier plan pendant la séance : c'est ce qui permet au GPS de continuer à enregistrer.</p>
+  <h2>Historique</h2>
+  <div id="hist" class="card"></div>
+</section>
+
+<!-- SÉANCE -->
+<section id="run" class="hidden">
+  <div id="phase">—</div>
+  <div id="sub"></div>
+  <div id="time">0:00</div>
+  <div class="bar"><i id="pbar"></i></div>
+  <div class="stats">
+    <div><b id="tot">0:00</b><span>Temps total</span></div>
+    <div><b id="dist">0.00</b><span>Distance (km)</span></div>
+    <div><b id="pace">–</b><span>Allure (min/km)</span></div>
+  </div>
+  <div class="ctrl">
+    <button id="pause">⏸ Pause</button>
+    <button id="skip">⏭ Passer</button>
+    <button id="stop" class="danger">⏹ Finir</button>
+  </div>
+  <div id="gpsmsg"></div>
+</section>
+
+<!-- RÉSUMÉ -->
+<section id="done" class="hidden">
+  <h1>✅ Séance terminée</h1>
+  <div class="big">
+    <div><b id="s_time">0:00</b><span>Durée</span></div>
+    <div><b id="s_dist">0.00 km</b><span>Distance</span></div>
+  </div>
+  <div class="card"><table id="s_tab"></table></div>
+  <div class="btns" style="margin-bottom:12px">
+    <button class="main" id="s_gpx" style="flex:1">⬇ Télécharger le GPX</button>
+  </div>
+  <div class="btns">
+    <button id="s_share">📤 Partager</button>
+    <button id="s_new">Nouvelle séance</button>
+  </div>
+  <p class="hint" id="s_msg"></p>
+</section>
+
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const DEF = {warm:5, work:30, rest:60, rounds:8, cool:5, gps:true, sound:true, voice:true};
+function sget(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function sset(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+let cfg = Object.assign({}, DEF, sget('fr_cfg', {}));
+
+/* ---------- utilitaires ---------- */
+const pad = n => String(n).padStart(2,'0');
+const fmt = s => { s=Math.max(0,Math.round(s)); return Math.floor(s/60)+':'+pad(s%60); };
+const fmtPace = (secPerKm) => (!isFinite(secPerKm)||secPerKm<=0||secPerKm>3600) ? '–' : fmt(secPerKm);
+const esc = s => String(s).replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+function hav(a,b){
+  const R=6371000, r=x=>x*Math.PI/180;
+  const dLat=r(b.lat-a.lat), dLon=r(b.lon-a.lon);
+  const h=Math.sin(dLat/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function show(id){ for(const s of ['setup','run','done']) $('#'+s).classList.toggle('hidden', s!==id); window.scrollTo(0,0); }
+
+/* ---------- audio / voix ---------- */
+let ac=null;
+function beep(f=880,d=.15){
+  if(!cfg.sound) return;
+  try{
+    ac = ac || new (window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator(), g=ac.createGain();
+    o.frequency.value=f; g.gain.value=.3; o.connect(g); g.connect(ac.destination);
+    o.start(); o.stop(ac.currentTime+d);
+  }catch(e){}
+}
+function speak(t){
+  if(!cfg.voice || !('speechSynthesis' in window)) return;
+  try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang='fr-FR'; speechSynthesis.speak(u); }catch(e){}
+}
+function vib(p){ try{ navigator.vibrate && navigator.vibrate(p); }catch(e){} }
+
+/* ---------- réglages ---------- */
+const FIELDS=['warm','work','rest','rounds','cool'];
+function fillSetup(){
+  FIELDS.forEach(k=>$('#'+k).value=cfg[k]);
+  ['gps','sound','voice'].forEach(k=>$('#'+k).checked=cfg[k]);
+  updTotal();
+}
+function readSetup(){
+  FIELDS.forEach(k=>{ const v=parseInt($('#'+k).value,10); cfg[k]=isNaN(v)?DEF[k]:Math.max(0,v); });
+  cfg.rounds=Math.max(1,cfg.rounds); cfg.work=Math.max(1,cfg.work);
+  ['gps','sound','voice'].forEach(k=>cfg[k]=$('#'+k).checked);
+  sset('fr_cfg',cfg);
+}
+function updTotal(){
+  const w=parseInt($('#work').value)||0, r=parseInt($('#rest').value)||0, n=parseInt($('#rounds').value)||0;
+  const wu=parseInt($('#warm').value)||0, cd=parseInt($('#cool').value)||0;
+  const t = wu*60 + n*w + Math.max(0,n-1)*r + cd*60;
+  $('#total').textContent = 'Durée totale : ' + fmt(t);
+}
+FIELDS.forEach(k=>$('#'+k).addEventListener('input',updTotal));
+document.querySelectorAll('.presets button').forEach(b=>b.addEventListener('click',()=>{
+  const [w,r,n]=b.dataset.p.split(',').map(Number);
+  $('#work').value=w; $('#rest').value=r; $('#rounds').value=n; updTotal();
+}));
+
+/* ---------- séance ---------- */
+let R=null, timer=null, watchId=null, wake=null;
+
+function buildPhases(){
+  const p=[];
+  if(cfg.warm>0) p.push({type:'warm',label:'Échauffement',dur:cfg.warm*60,say:'Échauffement'});
+  for(let i=1;i<=cfg.rounds;i++){
+    p.push({type:'work',label:'Effort',sub:`Répétition ${i} / ${cfg.rounds}`,dur:cfg.work,say:`Effort ${i} sur ${cfg.rounds}`,n:i});
+    if(i<cfg.rounds && cfg.rest>0) p.push({type:'rest',label:'Récupération',sub:`Après la répétition ${i} / ${cfg.rounds}`,dur:cfg.rest,say:'Récupération'});
+  }
+  if(cfg.cool>0) p.push({type:'cool',label:'Retour au calme',dur:cfg.cool*60,say:'Retour au calme'});
+  return p;
+}
+
+function startSession(){
+  readSetup();
+  const phases=buildPhases();
+  let c=0; const cum=phases.map(p=>{const s=c;c+=p.dur;return s;});
+  R={phases,cum,i:0,acc:0,t0:performance.now(),paused:false,startedAt:new Date(),
+     pts:[],dist:phases.map(()=>0),elapsed:phases.map(()=>0),pstart:phases.map(()=>null),
+     last:null,lastSec:null,ended:null,total:c};
+  show('run');
+  beep(520,.05); // débloque l'audio
+  enterPhase(0);
+  if(cfg.gps) startGPS(); else $('#gpsmsg').textContent='GPS désactivé';
+  lockScreen();
+  timer=setInterval(tick,200);
+}
+
+function enterPhase(i){
+  if(R.i<i) R.elapsed[R.i]=R.phases[R.i].dur;
+  R.i=i; R.acc=0; R.t0=performance.now(); R.lastSec=null; R.pstart[i]=new Date();
+  const ph=R.phases[i];
+  document.body.className=ph.type;
+  $('#phase').textContent=ph.label.toUpperCase();
+  $('#sub').textContent=ph.sub||'';
+  beep(ph.type==='work'?1100:700,.35); vib(ph.type==='work'?[200,80,200]:[300]);
+  speak(ph.say);
+  tick();
+}
+
+function phaseElapsed(){ return (R.acc + (R.paused?0:performance.now()-R.t0))/1000; }
+
+function tick(){
+  if(!R||R.ended) return;
+  const ph=R.phases[R.i], el=phaseElapsed(), rem=ph.dur-el;
+  if(!R.paused && rem<=0){
+    if(R.i+1<R.phases.length) enterPhase(R.i+1); else finish();
+    return;
+  }
+  const s=Math.ceil(rem);
+  if(!R.paused && s!==R.lastSec){ R.lastSec=s; if(s<=3 && s>0) beep(660,.12); }
+  $('#time').textContent=fmt(s);
+  $('#pbar').style.width=Math.min(100,el/ph.dur*100)+'%';
+  const tot=R.cum[R.i]+Math.min(el,ph.dur);
+  $('#tot').textContent=fmt(tot);
+  const d=R.dist.reduce((a,b)=>a+b,0);
+  $('#dist').textContent=(d/1000).toFixed(2);
+  const pd=R.dist[R.i];
+  $('#pace').textContent = (pd>10 && el>5) ? fmtPace(el/pd*1000) : '–';
+}
+
+$('#pause').addEventListener('click',()=>{
+  if(!R) return;
+  if(R.paused){ R.paused=false; R.t0=performance.now(); $('#pause').textContent='⏸ Pause'; }
+  else { R.acc+=performance.now()-R.t0; R.paused=true; $('#pause').textContent='▶ Reprendre'; }
+});
+$('#skip').addEventListener('click',()=>{
+  if(!R) return;
+  if(R.i+1<R.phases.length) enterPhase(R.i+1); else finish();
+});
+$('#stop').addEventListener('click',()=>{
+  if(R && confirm('Terminer la séance maintenant ?')) finish();
+});
+
+/* ---------- GPS ---------- */
+function startGPS(){
+  if(!navigator.geolocation){ $('#gpsmsg').textContent='GPS indisponible sur cet appareil'; return; }
+  $('#gpsmsg').textContent='📍 Recherche du signal GPS…';
+  watchId=navigator.geolocation.watchPosition(onPos,
+    e=>{ $('#gpsmsg').textContent='⚠️ GPS : '+(e.code===1?'permission refusée':e.message); },
+    {enableHighAccuracy:true,maximumAge:0,timeout:20000});
+}
+function onPos(p){
+  const c=p.coords;
+  $('#gpsmsg').textContent=`📍 GPS ±${Math.round(c.accuracy)} m · ${R?R.pts.length:0} points`;
+  if(!R||R.paused||R.ended) return;
+  if(c.accuracy>30) return;
+  const pt={lat:c.latitude,lon:c.longitude,ele:(c.altitude==null||isNaN(c.altitude))?null:c.altitude,t:new Date(p.timestamp),ph:R.i};
+  if(R.last){
+    const d=hav(R.last,pt), dt=(pt.t-R.last.t)/1000;
+    if(d<2) return;                       // bruit à l'arrêt
+    if(dt>0 && d/dt>12) return;           // saut GPS aberrant (>43 km/h)
+    R.dist[R.i]+=d;
+  }
+  R.last=pt; R.pts.push(pt);
+}
+
+/* ---------- écran allumé ---------- */
+async function lockScreen(){ try{ if('wakeLock' in navigator) wake=await navigator.wakeLock.request('screen'); }catch(e){} }
+document.addEventListener('visibilitychange',()=>{ if(R&&!R.ended&&document.visibilityState==='visible') lockScreen(); });
+
+/* ---------- fin de séance ---------- */
+function finish(){
+  if(!R||R.ended) return;
+  const el=phaseElapsed();
+  R.elapsed[R.i]=Math.min(el,R.phases[R.i].dur);
+  R.ended=new Date();
+  clearInterval(timer); timer=null;
+  if(watchId!=null){ navigator.geolocation.clearWatch(watchId); watchId=null; }
+  try{ wake&&wake.release(); }catch(e){} wake=null;
+  document.body.className='';
+  beep(880,.2); setTimeout(()=>beep(1175,.35),250); vib([300,100,300,100,500]);
+  speak('Séance terminée. Bravo !');
+  renderSummary();
+}
+
+function renderSummary(){
+  const totalDist=R.dist.reduce((a,b)=>a+b,0);
+  const totalTime=R.elapsed.reduce((a,b)=>a+b,0);
+  $('#s_time').textContent=fmt(totalTime);
+  $('#s_dist').textContent=(totalDist/1000).toFixed(2)+' km';
+  let rows='<tr><th>Effort</th><th>Dist.</th><th>Allure</th></tr>';
+  R.phases.forEach((p,i)=>{
+    if(p.type!=='work'||R.elapsed[i]<=0) return;
+    const d=R.dist[i];
+    rows+=`<tr><td>#${p.n}</td><td>${Math.round(d)} m</td><td>${d>10?fmtPace(R.elapsed[i]/d*1000):'–'} /km</td></tr>`;
+  });
+  $('#s_tab').innerHTML=rows;
+  const gpx=buildGPX();
+  R.gpx=gpx; R.fname=fileName();
+  $('#s_gpx').disabled=!gpx; $('#s_share').classList.toggle('hidden',!gpx);
+  $('#s_msg').textContent = gpx ? `${R.pts.length} points GPS enregistrés.` :
+    (cfg.gps ? 'Aucun point GPS valide enregistré (signal trop faible ?), donc pas de GPX.' : 'GPS désactivé : pas de GPX.');
+  if(gpx) saveHistory(totalDist,totalTime);
+  show('done');
+}
+
+/* ---------- GPX ---------- */
+function fileName(){
+  const d=R.startedAt;
+  return `fractionne-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.gpx`;
+}
+function buildGPX(){
+  if(!R.pts.length) return null;
+  const name=`Fractionné ${cfg.rounds}×${cfg.work}s / ${cfg.rest}s`;
+  let x='<?xml version="1.0" encoding="UTF-8"?>\n';
+  x+='<gpx version="1.1" creator="Fractionné PWA" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">\n';
+  x+=`<metadata><name>${esc(name)}</name><time>${R.startedAt.toISOString()}</time></metadata>\n`;
+  // waypoints : début de chaque effort
+  R.phases.forEach((p,i)=>{
+    if(p.type!=='work') return;
+    const first=R.pts.find(q=>q.ph===i);
+    if(!first) return;
+    x+=`<wpt lat="${first.lat.toFixed(7)}" lon="${first.lon.toFixed(7)}"><time>${first.t.toISOString()}</time><name>Effort ${p.n}</name></wpt>\n`;
+  });
+  x+=`<trk><name>${esc(name)}</name><type>running</type>\n`;
+  R.phases.forEach((p,i)=>{
+    const pts=R.pts.filter(q=>q.ph===i);
+    if(!pts.length) return;
+    x+=`<trkseg><!-- ${esc(p.label)}${p.n?' '+p.n:''} -->\n`;
+    pts.forEach(q=>{
+      x+=`<trkpt lat="${q.lat.toFixed(7)}" lon="${q.lon.toFixed(7)}">`;
+      if(q.ele!=null) x+=`<ele>${q.ele.toFixed(1)}</ele>`;
+      x+=`<time>${q.t.toISOString()}</time></trkpt>\n`;
+    });
+    x+='</trkseg>\n';
+  });
+  x+='</trk>\n</gpx>\n';
+  return x;
+}
+function download(name,text){
+  const blob=new Blob([text],{type:'application/gpx+xml'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+$('#s_gpx').addEventListener('click',()=>R&&R.gpx&&download(R.fname,R.gpx));
+$('#s_share').addEventListener('click',async()=>{
+  if(!R||!R.gpx) return;
+  try{
+    const f=new File([R.gpx],R.fname,{type:'application/gpx+xml'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})) await navigator.share({files:[f],title:'Séance fractionné'});
+    else download(R.fname,R.gpx);
+  }catch(e){}
+});
+$('#s_new').addEventListener('click',()=>{ R=null; renderHistory(); show('setup'); });
+
+/* ---------- historique ---------- */
+function saveHistory(dist,time){
+  const h=sget('fr_hist',[]);
+  h.unshift({id:Date.now(),date:R.startedAt.toISOString(),dist,time,name:`${cfg.rounds}×${cfg.work}s / ${cfg.rest}s`,fname:R.fname,gpx:R.gpx});
+  while(h.length>15) h.pop();
+  while(!sset('fr_hist',h) && h.length>1) h.pop();   // quota plein : on retire les plus anciennes
+}
+function renderHistory(){
+  const h=sget('fr_hist',[]), box=$('#hist');
+  if(!h.length){ box.innerHTML='<span class="hint">Aucune séance enregistrée pour le moment.</span>'; return; }
+  box.innerHTML=h.map(s=>{
+    const d=new Date(s.date);
+    return `<div class="hist"><div>${esc(s.name)}<small>${d.toLocaleDateString('fr-FR')} ${pad(d.getHours())}:${pad(d.getMinutes())} · ${(s.dist/1000).toFixed(2)} km · ${fmt(s.time)}</small></div>
+    <div class="btns"><button class="sm" data-dl="${s.id}">GPX</button><button class="sm danger" data-del="${s.id}">✕</button></div></div>`;
+  }).join('');
+}
+$('#hist').addEventListener('click',e=>{
+  const dl=e.target.dataset.dl, del=e.target.dataset.del;
+  const h=sget('fr_hist',[]);
+  if(dl){ const s=h.find(x=>String(x.id)===dl); if(s) download(s.fname,s.gpx); }
+  if(del && confirm('Supprimer cette séance ?')){ sset('fr_hist',h.filter(x=>String(x.id)!==del)); renderHistory(); }
+});
+
+$('#go').addEventListener('click',startSession);
+fillSetup(); renderHistory();
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+</script>
+</body>
+</html>

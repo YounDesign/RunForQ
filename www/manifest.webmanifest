@@ -1,0 +1,15 @@
+{
+  "name": "Fractionné",
+  "short_name": "Fractionné",
+  "description": "Minuteur de fractionné avec GPS et export GPX",
+  "lang": "fr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111827",
+  "theme_color": "#111827",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
