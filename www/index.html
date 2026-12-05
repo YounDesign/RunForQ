@@ -117,6 +117,10 @@ th:first-child,td:first-child{text-align:left}
     <div><b id="s_time">0:00</b><span>Durée</span></div>
     <div><b id="s_dist">0.00 km</b><span>Distance</span></div>
   </div>
+  <div class="card" id="mapcard">
+    <canvas id="map" style="width:100%;height:320px;border-radius:10px;display:block;background:#e5e7eb"></canvas>
+    <div class="hint">🔴 effort · 🟢 récupération · 🔵 échauffement / retour au calme</div>
+  </div>
   <div class="card"><table id="s_tab"></table></div>
   <div class="btns" style="margin-bottom:12px">
     <button class="main" id="s_gpx" style="flex:1">⬇ Télécharger le GPX</button>
@@ -222,7 +226,7 @@ function startSession(){
 }
 
 function enterPhase(i){
-  if(R.i<i) R.elapsed[R.i]=R.phases[R.i].dur;
+  if(R.i<i) R.elapsed[R.i]=Math.min(phaseElapsed(),R.phases[R.i].dur);
   R.i=i; R.acc=0; R.t0=performance.now(); R.lastSec=null; R.pstart[i]=new Date();
   const ph=R.phases[i];
   document.body.className=ph.type;
@@ -246,7 +250,7 @@ function tick(){
   if(!R.paused && s!==R.lastSec){ R.lastSec=s; if(s<=3 && s>0) beep(660,.12); }
   $('#time').textContent=fmt(s);
   $('#pbar').style.width=Math.min(100,el/ph.dur*100)+'%';
-  const tot=R.cum[R.i]+Math.min(el,ph.dur);
+  let tot=Math.min(el,ph.dur); for(let k=0;k<R.i;k++) tot+=R.elapsed[k];
   $('#tot').textContent=fmt(tot);
   const d=R.dist.reduce((a,b)=>a+b,0);
   $('#dist').textContent=(d/1000).toFixed(2);
@@ -328,6 +332,65 @@ function renderSummary(){
     (cfg.gps ? 'Aucun point GPS valide enregistré (signal trop faible ?), donc pas de GPX.' : 'GPS désactivé : pas de GPX.');
   if(gpx) saveHistory(totalDist,totalTime);
   show('done');
+  try{ drawMap(); }catch(e){}
+}
+
+
+/* ---------- carte du trajet ---------- */
+const TILE=256;
+function mercY(lat,z){ const r=lat*Math.PI/180; return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*TILE*Math.pow(2,z); }
+function mercX(lon,z){ return (lon+180)/360*TILE*Math.pow(2,z); }
+function drawMap(){
+  const card=$('#mapcard'), cv=$('#map');
+  const pts=R&&R.pts?R.pts:[];
+  if(pts.length<1){ card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  const dpr=window.devicePixelRatio||1;
+  const W=Math.max(200,cv.clientWidth), H=cv.clientHeight||320;
+  cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  const ctx=cv.getContext('2d'); ctx.scale(dpr,dpr);
+  const lats=pts.map(p=>p.lat), lons=pts.map(p=>p.lon);
+  const minLat=Math.min(...lats), maxLat=Math.max(...lats), minLon=Math.min(...lons), maxLon=Math.max(...lons);
+  const PAD=36; let z=17;
+  for(let t=18;t>=1;t--){
+    const w=mercX(maxLon,t)-mercX(minLon,t), h=mercY(minLat,t)-mercY(maxLat,t);
+    if(w<=W-2*PAD && h<=H-2*PAD){ z=t; break; }
+  }
+  if(maxLat-minLat<1e-5 && maxLon-minLon<1e-5) z=17;
+  const cx=(mercX(minLon,z)+mercX(maxLon,z))/2, cy=(mercY(minLat,z)+mercY(maxLat,z))/2;
+  const ox=cx-W/2, oy=cy-H/2;
+  const X=lon=>mercX(lon,z)-ox, Y=lat=>mercY(lat,z)-oy;
+  const colors={work:'#ef4444',rest:'#22c55e',warm:'#3b82f6',cool:'#3b82f6'};
+  const tiles=[];
+  function render(){
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='#e5e7eb'; ctx.fillRect(0,0,W,H);
+    tiles.forEach(t=>{ if(t.ok) ctx.drawImage(t.img,t.x,t.y,TILE,TILE); });
+    ctx.lineJoin='round'; ctx.lineCap='round';
+    // contour blanc puis couleur par phase
+    for(const pass of [0,1]){
+      for(let i=1;i<pts.length;i++){
+        const a=pts[i-1], b=pts[i];
+        ctx.beginPath(); ctx.moveTo(X(a.lon),Y(a.lat)); ctx.lineTo(X(b.lon),Y(b.lat));
+        if(pass===0){ ctx.strokeStyle='#fff'; ctx.lineWidth=8; }
+        else { ctx.strokeStyle=colors[R.phases[b.ph].type]||'#3b82f6'; ctx.lineWidth=5; }
+        ctx.stroke();
+      }
+    }
+    const dot=(p,c)=>{ ctx.beginPath(); ctx.arc(X(p.lon),Y(p.lat),8,0,7); ctx.fillStyle=c; ctx.fill(); ctx.lineWidth=3; ctx.strokeStyle='#fff'; ctx.stroke(); };
+    dot(pts[0],'#16a34a'); if(pts.length>1) dot(pts[pts.length-1],'#111827');
+    ctx.font='10px sans-serif'; ctx.fillStyle='#111827cc';
+    ctx.fillText('© OpenStreetMap',W-92,H-6);
+  }
+  render();   // le tracé s'affiche tout de suite, même hors ligne
+  const x0=Math.floor(ox/TILE), x1=Math.floor((ox+W)/TILE), y0=Math.floor(oy/TILE), y1=Math.floor((oy+H)/TILE), n=Math.pow(2,z);
+  for(let tx=x0;tx<=x1;tx++) for(let ty=y0;ty<=y1;ty++){
+    if(ty<0||ty>=n) continue;
+    const img=new Image(), t={img,x:tx*TILE-ox,y:ty*TILE-oy,ok:false};
+    tiles.push(t);
+    img.onload=()=>{ t.ok=true; if(R&&!R.ended||true) render(); };
+    img.src=`https://tile.openstreetmap.org/${z}/${((tx%n)+n)%n}/${ty}.png`;
+  }
 }
 
 /* ---------- GPX ---------- */
@@ -363,7 +426,18 @@ function buildGPX(){
   x+='</trk>\n</gpx>\n';
   return x;
 }
-function download(name,text){
+async function download(name,text){
+  const C=window.Capacitor;
+  if(C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.Filesystem&&C.Plugins.Share){
+    try{
+      const w=await C.Plugins.Filesystem.writeFile({path:name,data:text,directory:'CACHE',encoding:'utf8'});
+      await C.Plugins.Share.share({title:name,url:w.uri,dialogTitle:'Enregistrer ou envoyer le GPX'});
+    }catch(e){
+      const m=String((e&&e.message)||e);
+      if(!/cancel/i.test(m)) alert('Export GPX impossible : '+m);
+    }
+    return;
+  }
   const blob=new Blob([text],{type:'application/gpx+xml'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob); a.download=name;
@@ -373,6 +447,7 @@ function download(name,text){
 $('#s_gpx').addEventListener('click',()=>R&&R.gpx&&download(R.fname,R.gpx));
 $('#s_share').addEventListener('click',async()=>{
   if(!R||!R.gpx) return;
+  if(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()) return download(R.fname,R.gpx);
   try{
     const f=new File([R.gpx],R.fname,{type:'application/gpx+xml'});
     if(navigator.canShare&&navigator.canShare({files:[f]})) await navigator.share({files:[f],title:'Séance fractionné'});
