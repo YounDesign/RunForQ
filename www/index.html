@@ -1976,7 +1976,7 @@ async function restoreFromDocs(auto){
     const n=(d.hist||[]).length, t=(d.tpl||[]).length;
     if(!n&&!t){ if(!auto) toast('La sauvegarde est vide'); return; }
     if(confirm(`Sauvegarde trouvée : ${n} séance(s) dans l’historique et ${t} séance(s) enregistrée(s). La restaurer ?`)){ importData(d); toast('Sauvegarde restaurée'); }
-  }catch(e){ if(!auto) toast('Aucune sauvegarde lisible dans Documents/Fractionne ('+((e&&e.message)||e)+')',6000); }
+  }catch(e){ toast(auto?'Historique vide. Si tu as réinstallé l’appli : Réglages › 📥 Importer, puis choisis Documents/Fractionne/sauvegarde.json':'Aucune sauvegarde lisible dans Documents/Fractionne ('+((e&&e.message)||e)+')',9000); }
 }
 $('#bkRes').addEventListener('click',()=>{ if(!isNative()) toast('Disponible dans l’appli Android'); else restoreFromDocs(false); });
 
