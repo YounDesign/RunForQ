@@ -13,13 +13,23 @@ perms = [
  'android.permission.POST_NOTIFICATIONS',
  'android.permission.WAKE_LOCK',
  'android.permission.VIBRATE',
+ 'android.permission.BLUETOOTH_SCAN',
+ 'android.permission.BLUETOOTH_CONNECT',
 ]
 add = ''
 for q in perms:
     if q not in s:
         add += f'    <uses-permission android:name="{q}" />\n'
+# anciennes versions d'Android : Bluetooth classique + stockage partagé (Documents/Fractionne)
+for q in ['android.permission.BLUETOOTH', 'android.permission.BLUETOOTH_ADMIN',
+          'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE']:
+    if f'"{q}"' not in s:
+        add += f'    <uses-permission android:name="{q}" android:maxSdkVersion="32" />\n'
 add += '    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n'
+add += '    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />\n'
 s = s.replace('</manifest>', add + '</manifest>')
+if 'requestLegacyExternalStorage' not in s:
+    s = s.replace('<application', '<application android:requestLegacyExternalStorage="true"', 1)
 open(p, 'w', encoding='utf-8').write(s)
 print('Manifeste patché')
 
