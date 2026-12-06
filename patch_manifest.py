@@ -64,3 +64,25 @@ public class MainActivity extends BridgeActivity {{
 }}
 ''')
 print('MainActivity patché :', f)
+
+# --- Build "release" signé avec la même clé fixe (même signature => mise à jour sans désinstaller) ---
+import os
+g = 'android/app/build.gradle'
+t = open(g, encoding='utf-8').read()
+if 'fractionneRelease' not in t:
+    t = re.sub(r'android\s*\{', '''android {
+    signingConfigs {
+        fractionneRelease {
+            storeFile file(System.getProperty("user.home") + "/.android/debug.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }''', t, count=1)
+    t = re.sub(r'buildTypes\s*\{\s*release\s*\{', '''buildTypes {
+        release {
+            signingConfig signingConfigs.fractionneRelease
+            debuggable false''', t, count=1)
+    t = re.sub(r'versionCode\s+\d+', 'versionCode ' + os.environ.get('GITHUB_RUN_NUMBER', '1'), t, count=1)
+    open(g, 'w', encoding='utf-8').write(t)
+    print('Signature release configurée, versionCode =', os.environ.get('GITHUB_RUN_NUMBER', '1'))
