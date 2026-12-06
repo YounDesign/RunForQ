@@ -85,6 +85,15 @@ th:first-child,td:first-child{text-align:left}
 #tab_set .card{background:#000000560}
 #tab_set label{color:#ffffffb0}
 #tab_set .arow .vc{color:#fff}
+
+.mappanel{position:absolute;left:8px;top:8px;right:58px;background:#fffffff2;color:#111;border-radius:12px;padding:10px;font-size:.9rem;box-shadow:0 2px 8px #0006;max-height:85%;overflow:auto;text-align:left}
+.mappanel .pl{display:flex;align-items:center;gap:8px;margin:5px 0;color:#111;font-size:.9rem}
+.mappanel .pl input{width:18px;height:18px}
+.mapinfo{position:absolute;left:8px;right:58px;bottom:8px;background:#fffffff5;color:#111;border-radius:12px;padding:10px;font-size:.9rem;box-shadow:0 2px 8px #0006;text-align:left}
+.mapinfo small{color:#444}
+#navbar{background:#6d28d9;color:#fff;border-radius:12px;padding:10px 14px;margin-bottom:10px;font-weight:600;display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left}
+#navbar button{padding:4px 10px;background:#00000055;font-size:.8rem}
+#sens b{font-size:1.5rem}
 </style>
 </head>
 <body>
@@ -145,6 +154,22 @@ th:first-child,td:first-child{text-align:left}
   </div>
 
   <div class="card">
+    <div style="font-weight:600">🧭 Parcours à suivre (facultatif)</div>
+    <p class="hint">Importe une trace GPX (rando, sortie vélo…) : elle s'affiche sur la carte et l'appli te prévient quand tu t'en écartes. Pendant la séance, tu peux aussi te faire guider vers un point d'eau, ou vers le départ.</p>
+    <div class="btns"><button class="sm" id="rtImp">📂 Importer un GPX</button><button class="sm danger hidden" id="rtDel">✕ Retirer</button></div>
+    <div class="hint" id="rtInfo"></div>
+    <input type="file" id="rtFile" accept=".gpx,application/gpx+xml,application/xml,text/xml" class="hidden">
+  </div>
+
+  <div class="card">
+    <div style="font-weight:600">📡 Capteurs Bluetooth</div>
+    <p class="hint">Ceinture ou montre cardio (mode « diffusion de la fréquence cardiaque »), capteur de puissance vélo. Ils s'enregistrent dans le GPX.</p>
+    <div class="row"><span>❤️ Cardio : <b id="s_hr_st">non connecté</b></span><button class="sm" id="s_hr_btn">Connecter</button></div>
+    <div class="row"><span>⚡ Puissance : <b id="s_pw_st">non connecté</b></span><button class="sm" id="s_pw_btn">Connecter</button></div>
+    <div class="hint" id="s_err"></div>
+  </div>
+
+  <div class="card">
     <label>Enregistrer cette séance pour la réutiliser</label>
     <div class="btns" style="flex-wrap:nowrap">
       <input id="tplName" type="text" placeholder="Nom (ex. 8×400 m piste)">
@@ -163,11 +188,13 @@ th:first-child,td:first-child{text-align:left}
 
   <h2>Sauvegarde</h2>
   <div class="card">
-    <p class="hint" style="margin-top:0">Tout est gardé dans la mémoire de l'appli, sur ce téléphone (pas de compte, pas de cloud). Si tu désinstalles l'appli ou effaces ses données, tout disparaît : exporte une sauvegarde de temps en temps.</p>
+    <p class="hint" style="margin-top:0">Tout est gardé dans la mémoire de l'appli, sur ce téléphone (pas de compte, pas de cloud). Une copie est aussi écrite automatiquement dans le dossier Documents/Fractionne de ton téléphone après chaque séance (avec les GPX). Les mises à jour de l'appli gardent tes données.</p>
     <div class="btns">
       <button class="sm" id="bkExp">📦 Exporter mes données</button>
       <button class="sm" id="bkImp">📥 Importer</button>
+      <button class="sm" id="bkRes">♻ Restaurer (Documents)</button>
     </div>
+    <p class="hint" id="bkState"></p>
     <input type="file" id="bkFile" accept=".json,application/json" class="hidden">
   </div>
 </section>
@@ -179,6 +206,7 @@ th:first-child,td:first-child{text-align:left}
     <button data-t="map">🗺 Carte</button>
     <button data-t="set">⚙ Réglages</button>
   </div>
+  <div id="navbar" class="hidden"></div>
   <div id="mini" class="hidden"><b id="mini_ph">—</b><span id="mini_t">0:00</span><span id="mini_d">0.00 km</span></div>
 
   <div id="tab_main">
@@ -191,6 +219,11 @@ th:first-child,td:first-child{text-align:left}
       <div><b id="dist">0.00</b><span>Distance (km)</span></div>
       <div><b id="pace">–</b><span id="paceLbl">Allure (min/km)</span></div>
     </div>
+    <div class="stats hidden" id="sens">
+      <div><b id="hr">–</b><span>❤️ FC (bpm)</span></div>
+      <div><b id="pw">–</b><span>⚡ Puissance (W)</span></div>
+      <div><b id="cad">–</b><span>Cadence (tr/min)</span></div>
+    </div>
   </div>
 
   <div id="tab_map" class="hidden">
@@ -201,7 +234,11 @@ th:first-child,td:first-child{text-align:left}
         <button id="ml_fit" title="Voir tout le parcours">⤢</button><button id="ml_follow" title="Suivre ma position" class="on">📍</button>
       </div>
     </div>
-    <div class="hint" style="text-align:center">Glisse pour déplacer · pince ou double-tape pour zoomer · 📍 pour me suivre</div>
+    <div class="btns" style="justify-content:center;margin-top:8px">
+      <button class="sm" id="nv_home">🏠 Retour au départ</button>
+      <button class="sm" id="nv_clear">✕ Arrêter la navigation</button>
+    </div>
+    <div class="hint" style="text-align:center">Glisse pour déplacer · pince ou double-tape pour zoomer · appui long sur la carte ou tape sur un 💧 pour t'y faire guider · 🗂 pour changer de fond de carte et afficher les points d'eau</div>
   </div>
 
   <div id="tab_set" class="hidden">
@@ -258,6 +295,7 @@ th:first-child,td:first-child{text-align:left}
     <div><b id="s_time">0:00</b><span>Durée</span></div>
     <div><b id="s_dist">0.00 km</b><span>Distance</span></div>
   </div>
+  <div class="card hidden" id="s_extra" style="line-height:1.6"></div>
   <div class="card" id="mapcard">
     <div class="mapbox">
       <canvas id="map"></canvas>
@@ -265,7 +303,7 @@ th:first-child,td:first-child{text-align:left}
         <button id="md_in">＋</button><button id="md_out">－</button><button id="md_fit" title="Voir tout le parcours">⤢</button>
       </div>
     </div>
-    <div class="hint">🔴 effort · 🟢 récupération · 🔵 échauffement / retour au calme<br>Glisse pour déplacer, pince pour zoomer.</div>
+    <div class="hint">🔴 effort · 🟢 récupération · 🔵 échauffement / retour au calme<br>Glisse pour déplacer, pince pour zoomer · 🗂 fond de carte et lieux utiles.</div>
   </div>
   <div class="card"><table id="s_tab"></table></div>
   <button class="main" id="s_gpx" style="margin-bottom:12px">⬇ Exporter le GPX</button>
@@ -302,13 +340,15 @@ const DEF_ALERTS={
   walk:[{d:0,tone:'beep',voice:false},{d:1000,tone:'chime',voice:true}],
   bike:[{d:1000,tone:'beep',voice:false},{d:5000,tone:'chime',voice:true}]
 };
-const DEF={activity:'run',warm:5,cool:5,rounds:8,wMode:'time',wVal:30,rMode:'time',rVal:60,gps:true,sound:true,voice:true,vib:true};
+const DEF={activity:'run',warm:5,cool:5,rounds:8,wMode:'time',wVal:30,rMode:'time',rVal:60,gps:true,sound:true,voice:true,vib:true,
+  mapLayer:'osm',poi:{water:true,spring:true,cemetery:true,toilets:false,track:false,repair:false,shelter:false}};
 
 let cfg=(function(){
   const c=Object.assign({},DEF,sget('fr_cfg',{}));
   if(c.work!=null && sget('fr_cfg',{}).wVal==null){ c.wVal=c.work; c.rVal=c.rest; }
   return c;
 })();
+cfg.poi=Object.assign({},DEF.poi,cfg.poi||{});
 let alerts=Object.assign(JSON.parse(JSON.stringify(DEF_ALERTS)),sget('fr_alerts',{}));
 
 const distLabel=d=>d===0?'Désactivé':(d>=1000?(d/1000).toString().replace('.',',')+' km':d+' m');
@@ -448,9 +488,12 @@ function startSession(){
   R={phases,i:0,acc:0,t0:performance.now(),paused:false,startedAt:new Date(),
      pts:[],dist:phases.map(()=>0),elapsed:phases.map(()=>0),
      last:null,lastSec:null,ended:null,act:cfg.activity,name:sessionName(L),L,mp:[],
-     al:JSON.parse(JSON.stringify(alerts[cfg.activity])),alertN:[0,0]};
+     al:JSON.parse(JSON.stringify(alerts[cfg.activity])),alertN:[0,0],lastSample:-1,
+     sm:{hr:{sum:{},n:{},max:0,all:0,alln:0},pw:{sum:{},n:{},max:0,all:0,alln:0}}};
   $('#paceLbl').textContent = R.act==='bike' ? 'Vitesse (km/h)' : 'Allure (min/km)';
   show('run'); showTab('main'); liveMap.reset();
+  if(NAV.line){ NAV.along=0; NAV.si=1; NAV.ann={}; NAV.arrived=false; NAV.offCount=0; navBanner(); }
+  if(isNative()) ['hr','pw'].forEach(k=>{ if(SENS_SAVED[k]&&!SENS[k].connected) sensorConnect(k,false); });
   tone(1,.01);                       // débloque l'audio (geste utilisateur)
   enterPhase(0);
   if(cfg.gps) startGPS(); else $('#gpsmsg').textContent='GPS désactivé';
@@ -502,6 +545,24 @@ function tick(){
   $('#mini_d').textContent=(totalDist()/1000).toFixed(2)+' km';
   const pd=R.dist[R.i];
   $('#pace').textContent = (pd>10 && el>5) ? fmtRate(R.act,pd,el).replace(' /km','') : '–';
+  sensTick();
+}
+function sensTick(){
+  const any=SENS.hr.connected||SENS.pw.connected;
+  $('#sens').classList.toggle('hidden',!any);
+  if(!any) return;
+  $('#hr').textContent=sensFresh(SENS.hr)?SENS.hr.v:'–';
+  $('#pw').textContent=sensFresh(SENS.pw)?SENS.pw.v:'–';
+  $('#cad').textContent=(sensFresh(SENS.pw)&&SENS.pw.cad!=null)?SENS.pw.cad:'–';
+  const sec=Math.floor(totalTime());
+  if(!R.paused && sec!==R.lastSample){
+    R.lastSample=sec;
+    ['hr','pw'].forEach(k=>{
+      if(!sensFresh(SENS[k])) return;
+      const a=R.sm[k], v=SENS[k].v, i=R.i;
+      a.sum[i]=(a.sum[i]||0)+v; a.n[i]=(a.n[i]||0)+1; a.all+=v; a.alln++; if(v>a.max) a.max=v;
+    });
+  }
 }
 
 $('#pause').addEventListener('click',()=>{
@@ -561,6 +622,8 @@ function onPos(p){
   if(R.paused) return;
   if(c.accuracy>30) return;
   const pt={lat:c.latitude,lon:c.longitude,ele:(c.altitude==null||isNaN(c.altitude))?null:c.altitude,t:new Date(p.timestamp),ph:R.i};
+  if(sensFresh(SENS.hr)) pt.hr=SENS.hr.v;
+  if(sensFresh(SENS.pw)){ pt.pw=SENS.pw.v; if(SENS.pw.cad!=null) pt.cad=SENS.pw.cad; }
   if(R.last){
     const d=hav(R.last,pt), dt=(pt.t-R.last.t)/1000;
     if(d<2) return;                       // bruit à l'arrêt
@@ -569,6 +632,7 @@ function onPos(p){
   }
   R.last=pt; R.pts.push(pt); R.mp.push([pt.lat,pt.lon,null,0,R.i]);
   liveMap.setMe(pt.lat,pt.lon);
+  navUpdate(pt.lat,pt.lon);
   checkAlerts();
   tick();
 }
@@ -622,16 +686,22 @@ function finish(){
   tone(880,.2); tone(1175,.35,.25); if(cfg.vib) vib([300,100,300,100,500]);
   speak('Séance terminée. Bravo !');
   const S=makeSession();
-  if(S.time>=10) saveSession(S);
+  if(S.time>=10){ saveSession(S); autoBackup(S); }
+  if(NAV.kind==='dest') navRestoreRoute();
   showSummary(S,true);
 }
 function makeSession(){
+  const sm=R.sm, per=k=>R.phases.map((_,i)=>sm[k].n[i]?Math.round(sm[k].sum[i]/sm[k].n[i]):null);
   return {
     id:Date.now(), date:R.startedAt.toISOString(), act:R.act, name:R.name,
     phases:R.phases.map(p=>({type:p.type,label:p.label,n:p.n||0,mode:p.mode,target:p.target})),
     elapsed:R.elapsed.slice(), dist:R.dist.slice(),
     time:R.elapsed.reduce((a,b)=>a+b,0), distTot:totalDist(),
-    pts:R.pts.map(q=>[+q.lat.toFixed(6),+q.lon.toFixed(6),q.ele==null?null:+q.ele.toFixed(1),q.t.getTime(),q.ph])
+    hrA:per('hr'), pwA:per('pw'),
+    hrAvg:sm.hr.alln?Math.round(sm.hr.all/sm.hr.alln):null, hrMax:sm.hr.alln?sm.hr.max:null,
+    pwAvg:sm.pw.alln?Math.round(sm.pw.all/sm.pw.alln):null, pwMax:sm.pw.alln?sm.pw.max:null,
+    pts:R.pts.map(q=>[+q.lat.toFixed(6),+q.lon.toFixed(6),q.ele==null?null:+q.ele.toFixed(1),q.t.getTime(),q.ph,
+      q.hr==null?null:q.hr, q.pw==null?null:q.pw, q.cad==null?null:q.cad])
   };
 }
 function showSummary(S,fresh){
@@ -639,11 +709,17 @@ function showSummary(S,fresh){
   $('#s_title').textContent = fresh ? '✅ Séance terminée' : `${ACTS[S.act]||''} · ${new Date(S.date).toLocaleDateString('fr-FR')}`;
   $('#s_time').textContent=fmt(S.time);
   $('#s_dist').textContent=(S.distTot/1000).toFixed(2)+' km';
-  let rows=`<tr><th>Effort</th><th>Dist.</th><th>Temps</th><th>${S.act==='bike'?'Vitesse':'Allure'}</th></tr>`;
+  const hasHr=S.hrAvg!=null, hasPw=S.pwAvg!=null;
+  let rows=`<tr><th>Effort</th><th>Dist.</th><th>Temps</th><th>${S.act==='bike'?'Vitesse':'Allure'}</th>${hasHr?'<th>FC</th>':''}${hasPw?'<th>W</th>':''}</tr>`;
   S.phases.forEach((p,i)=>{
     if(p.type!=='work'||S.elapsed[i]<=0) return;
-    rows+=`<tr><td>#${p.n}</td><td>${Math.round(S.dist[i])} m</td><td>${fmt(S.elapsed[i])}</td><td>${fmtRate(S.act,S.dist[i],S.elapsed[i])}</td></tr>`;
+    rows+=`<tr><td>#${p.n}</td><td>${Math.round(S.dist[i])} m</td><td>${fmt(S.elapsed[i])}</td><td>${fmtRate(S.act,S.dist[i],S.elapsed[i])}</td>`
+      +(hasHr?`<td>${S.hrA&&S.hrA[i]!=null?S.hrA[i]:'–'}</td>`:'')+(hasPw?`<td>${S.pwA&&S.pwA[i]!=null?S.pwA[i]:'–'}</td>`:'')+'</tr>';
   });
+  const ex=[];
+  if(hasHr) ex.push(`❤️ Fréquence cardiaque : moyenne <b>${S.hrAvg}</b> · max <b>${S.hrMax}</b> bpm`);
+  if(hasPw) ex.push(`⚡ Puissance : moyenne <b>${S.pwAvg}</b> · max <b>${S.pwMax}</b> W`);
+  $('#s_extra').innerHTML=ex.join('<br>'); $('#s_extra').classList.toggle('hidden',!ex.length);
   $('#s_tab').innerHTML=rows;
   $('#s_gpx').disabled=!S.pts.length;
   $('#s_msg').textContent = S.pts.length ? `${S.pts.length} points GPS enregistrés.` : 'Aucun point GPS valide enregistré (GPS désactivé ou signal trop faible) : pas de GPX.';
@@ -654,6 +730,287 @@ function showSummary(S,fresh){
 $('#s_new').addEventListener('click',()=>{ R=null; CUR=null; renderLists(); show('setup'); });
 $('#s_gpx').addEventListener('click',()=>{ if(CUR) exportFile(gpxName(CUR),buildGPX(CUR),'application/gpx+xml'); });
 
+/* ---------- fonds de carte, lieux utiles, navigation, capteurs ---------- */
+const LAYERS={
+  osm:{name:'Standard',max:19,url:(z,x,y)=>`https://tile.openstreetmap.org/${z}/${x}/${y}.png`,attr:'© OpenStreetMap'},
+  topo:{name:'Relief / randonnée (OpenTopoMap)',max:17,url:(z,x,y)=>`https://a.tile.opentopomap.org/${z}/${x}/${y}.png`,attr:'© OpenTopoMap, © OSM'},
+  cyc:{name:'Vélo (CyclOSM)',max:19,url:(z,x,y)=>`https://a.tile-cyclosm.openstreetmap.fr/cyclosm/${z}/${x}/${y}.png`,attr:'© CyclOSM, © OSM'}
+};
+const POI_CATS={
+  water:{icon:'💧',name:'Eau potable',col:'#0284c7'},
+  spring:{icon:'⛲',name:'Sources et fontaines',col:'#0891b2'},
+  cemetery:{icon:'⚰️',name:'Cimetières (robinet, souvent non potable)',col:'#6b7280'},
+  toilets:{icon:'🚻',name:'Toilettes',col:'#7c3aed'},
+  track:{icon:'🏟️',name:'Pistes d’athlétisme',col:'#dc2626'},
+  repair:{icon:'🔧',name:'Réparation vélo',col:'#ea580c'},
+  shelter:{icon:'🛖',name:'Abris',col:'#65a30d'}
+};
+const POI_QUERY='node["amenity"="drinking_water"]{b};node["amenity"="water_point"]{b};node["natural"="spring"]{b};node["amenity"="fountain"]["drinking_water"="yes"]{b};nwr["landuse"="cemetery"]{b};nwr["amenity"="grave_yard"]{b};node["amenity"="toilets"]{b};nwr["leisure"="track"]["sport"~"athletics|running"]{b};node["amenity"="bicycle_repair_station"]{b};node["amenity"="shelter"]{b};';
+function poiCat(t){
+  if(t.landuse==='cemetery'||t.amenity==='grave_yard') return 'cemetery';
+  if(t.amenity==='drinking_water'||t.amenity==='water_point'||(t.amenity==='fountain'&&t.drinking_water==='yes')) return 'water';
+  if(t.natural==='spring') return 'spring';
+  if(t.amenity==='toilets') return 'toilets';
+  if(t.leisure==='track') return 'track';
+  if(t.amenity==='bicycle_repair_station') return 'repair';
+  if(t.amenity==='shelter') return 'shelter';
+  return null;
+}
+const POI_CELL=0.05, POI_CACHE=new Map(), poiPending=new Set();
+let poiTimer=0, poiBusy=false;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const anyPoi=()=>Object.keys(POI_CATS).some(k=>cfg.poi[k]);
+async function poiFetchCell(i,j){
+  const key=i+','+j, s=i*POI_CELL, w=j*POI_CELL, b=`(${s},${w},${s+POI_CELL},${w+POI_CELL})`;
+  const q=`[out:json][timeout:25];(${POI_QUERY.split('{b}').join(b)});out center 500;`;
+  try{
+    const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const j2=await r.json(), items=[];
+    (j2.elements||[]).forEach(el=>{
+      const t=el.tags||{}, cat=poiCat(t); if(!cat) return;
+      const lat=el.lat!=null?el.lat:(el.center&&el.center.lat), lon=el.lon!=null?el.lon:(el.center&&el.center.lon);
+      if(lat==null||lon==null) return;
+      items.push({lat,lon,cat,name:t.name||'',tags:t});
+    });
+    POI_CACHE.set(key,{items});
+  }catch(e){ POI_CACHE.set(key,{items:[],err:true,retry:Date.now()+60000}); }
+}
+function poiEnsure(s,w,n,e){
+  const i0=Math.floor(s/POI_CELL), i1=Math.floor(n/POI_CELL), j0=Math.floor(w/POI_CELL), j1=Math.floor(e/POI_CELL);
+  if((i1-i0+1)*(j1-j0+1)>16) return;
+  for(let i=i0;i<=i1;i++) for(let j=j0;j<=j1;j++){
+    const c=POI_CACHE.get(i+','+j);
+    if(c && (!c.err || Date.now()<c.retry)) continue;
+    poiPending.add(i+','+j);
+  }
+  if(poiPending.size && !poiBusy){ clearTimeout(poiTimer); poiTimer=setTimeout(poiRun,700); }
+}
+async function poiRun(){
+  if(poiBusy) return; poiBusy=true;
+  try{
+    let n=0;
+    for(const key of [...poiPending]){
+      poiPending.delete(key); const [i,j]=key.split(',').map(Number);
+      await poiFetchCell(i,j); ALLMAPS.forEach(m=>m.schedule());
+      if(++n>=6) break; await sleep(1000);
+    }
+  }finally{ poiBusy=false; if(poiPending.size){ clearTimeout(poiTimer); poiTimer=setTimeout(poiRun,1500); } }
+}
+
+/* ----- navigation ----- */
+const havLL=(a,b)=>hav({lat:a[0],lon:a[1]},{lat:b[0],lon:b[1]});
+const NAV={line:null,cum:null,total:0,kind:null,name:'',dest:null,steps:null,stepAlong:null,si:1,along:0,offCount:0,lastOff:0,lastReroute:0,ann:{},arrived:false};
+function navSet(line,o){
+  NAV.line=line; NAV.cum=[0];
+  for(let i=1;i<line.length;i++) NAV.cum.push(NAV.cum[i-1]+havLL(line[i-1],line[i]));
+  NAV.total=NAV.cum[NAV.cum.length-1]||0;
+  NAV.kind=o.kind; NAV.name=o.name||''; NAV.dest=o.dest||null; NAV.steps=o.steps||null; NAV.stepAlong=null;
+  if(NAV.steps){
+    const scale=o.routeDist>0?NAV.total/o.routeDist:1; let acc=0; NAV.stepAlong=[];
+    NAV.steps.forEach(st=>{ NAV.stepAlong.push(acc*scale); acc+=st.dist; });
+  }
+  NAV.si=1; NAV.along=0; NAV.offCount=0; NAV.ann={}; NAV.arrived=false;
+  navBanner(); ALLMAPS.forEach(m=>m.schedule());
+}
+function navClear(){
+  NAV.line=null; NAV.kind=null; NAV.dest=null; NAV.steps=null; NAV.arrived=false;
+  navBanner(); ALLMAPS.forEach(m=>m.schedule());
+}
+function navRestoreRoute(){
+  const r=sget('fr_route',null);
+  if(r&&r.line&&r.line.length>1) navSet(r.line,{kind:'gpx',name:r.name});
+  else navClear();
+  renderRoute();
+}
+function nearestOnLine(lat,lon){
+  const line=NAV.line, k=Math.cos(lat*Math.PI/180)*111320;
+  let best=Infinity,bi=0,bt=0;
+  const scan=(a,b)=>{
+    for(let i=a;i<b;i++){
+      const ax=(line[i][1]-lon)*k, ay=(line[i][0]-lat)*111320, bx=(line[i+1][1]-lon)*k, by=(line[i+1][0]-lat)*111320;
+      const dx=bx-ax, dy=by-ay, L2=dx*dx+dy*dy;
+      const t=L2?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L2)):0;
+      const d=Math.hypot(ax+t*dx,ay+t*dy);
+      if(d<best){ best=d; bi=i; bt=t; }
+    }
+  };
+  // fenêtre autour de la progression précédente, sinon recherche complète
+  let a=0,b=line.length-1;
+  if(NAV.along>0){
+    a=0; while(a<line.length-2 && NAV.cum[a+1]<NAV.along-300) a++;
+    b=a; while(b<line.length-1 && NAV.cum[b]<NAV.along+2500) b++;
+  }
+  scan(a,b);
+  if(best>80 && (a>0||b<line.length-1)) scan(0,line.length-1);
+  return {d:best,along:NAV.cum[bi]+bt*(NAV.cum[bi+1]-NAV.cum[bi])};
+}
+const kmTxt=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':Math.round(m)+' m';
+function navBanner(txt){
+  const el=$('#navbar'); if(!el) return;
+  if(!NAV.line || !R){ el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.innerHTML=`<span>${esc(txt||(NAV.kind==='dest'?'🧭 '+NAV.name:'📍 Parcours : '+NAV.name))}</span><button id="navx">✕</button>`;
+  $('#navx').onclick=()=>{ NAV.kind==='dest'?navRestoreRoute():navClear(); };
+}
+function navUpdate(lat,lon){
+  if(!NAV.line||NAV.arrived||!R) return;
+  const n=nearestOnLine(lat,lon); NAV.along=n.along;
+  const rem=Math.max(0,NAV.total-n.along), now=Date.now();
+  let txt='';
+  if(n.d>40){
+    NAV.offCount++;
+    if(NAV.offCount>=2 && now-NAV.lastOff>25000){
+      NAV.lastOff=now; playTone('double'); vib([300,100,300]);
+      speak(NAV.kind==='dest'?'Tu t’écartes de l’itinéraire':'Tu t’écartes du parcours',true);
+    }
+    if(NAV.kind==='dest' && n.d>60 && NAV.offCount>=3 && now-NAV.lastReroute>20000){ NAV.lastReroute=now; navTo(NAV.dest.lat,NAV.dest.lon,NAV.name); return; }
+  }else NAV.offCount=0;
+  if(NAV.kind==='dest' && NAV.steps){
+    while(NAV.si<NAV.steps.length-1 && n.along>=NAV.stepAlong[NAV.si]-8) NAV.si++;
+    const st=NAV.steps[NAV.si], dist=Math.max(0,NAV.stepAlong[NAV.si]-n.along);
+    if(NAV.si<NAV.steps.length-1){
+      if(dist<=130 && !NAV.ann[NAV.si+'a']){ NAV.ann[NAV.si+'a']=1; speak(`Dans ${Math.max(10,Math.round(dist/10)*10)} mètres, ${st.text}`,true); }
+      if(dist<=35 && !NAV.ann[NAV.si+'b']){ NAV.ann[NAV.si+'b']=1; playTone('beep'); speak(st.text,true); }
+    }
+    txt=`➤ ${st.text} · ${kmTxt(dist)} · reste ${kmTxt(rem)}`;
+  }else{
+    txt=`📍 ${esc(NAV.name)} · reste ${kmTxt(rem)}`+(n.d>40?` · ⚠️ à ${Math.round(n.d)} m du tracé`:'');
+  }
+  if(rem<25 && n.along>NAV.total*0.5){
+    NAV.arrived=true; txt='🏁 Arrivé !'; playTone('chime'); speak(NAV.kind==='dest'?'Tu es arrivé':'Fin du parcours',true);
+  }
+  navBanner(txt);
+}
+const MODS={'left':'à gauche','right':'à droite','slight left':'légèrement à gauche','slight right':'légèrement à droite','sharp left':'franchement à gauche','sharp right':'franchement à droite','straight':'tout droit'};
+function stepText(st){
+  const m=st.maneuver||{}, mod=MODS[m.modifier]||'', rue=st.name?` sur ${st.name}`:'';
+  switch(m.type){
+    case 'depart': return 'Pars'+(st.name?` sur ${st.name}`:'');
+    case 'arrive': return 'Tu es arrivé';
+    case 'roundabout': case 'rotary': case 'roundabout turn': return 'Au rond-point, prends la sortie '+(m.exit||'suivante')+rue;
+    case 'continue': case 'new name': return (mod&&m.modifier!=='straight'?`Continue ${mod}`:'Continue tout droit')+rue;
+    default:
+      if(m.modifier==='uturn') return 'Fais demi-tour';
+      return mod?`Tourne ${mod}${rue}`:`Continue${rue}`;
+  }
+}
+async function navTo(lat,lon,name){
+  const me=liveMap.me||(R&&R.last?{lat:R.last.lat,lon:R.last.lon}:null);
+  if(!me){ toast('Position GPS inconnue : attends le signal GPS'); return; }
+  const prof=((R&&R.act)||cfg.activity)==='bike'?'bike':'foot';
+  const url=`https://routing.openstreetmap.de/routed-${prof}/route/v1/driving/${me.lon},${me.lat};${lon},${lat}?overview=full&geometries=geojson&steps=true`;
+  toast('Calcul de l’itinéraire…');
+  try{
+    const r=await fetch(url), j=await r.json();
+    if(j.code!=='Ok'||!j.routes||!j.routes.length) throw new Error(j.message||j.code||'aucun itinéraire');
+    const rt=j.routes[0];
+    const line=rt.geometry.coordinates.map(c=>[c[1],c[0]]);
+    const steps=rt.legs.flatMap(l=>l.steps).map(st=>({text:stepText(st),dist:st.distance}));
+    navSet(line,{kind:'dest',name:name||'Destination',dest:{lat,lon},steps,routeDist:rt.distance});
+    speak(`Itinéraire calculé, ${kmTxt(rt.distance).replace(' km',' kilomètres').replace(' m',' mètres')}.`,true);
+    toast('Itinéraire : '+kmTxt(rt.distance),4000);
+    liveMap.setFollow(false); liveMap.fit();
+  }catch(e){ toast('Itinéraire impossible : '+((e&&e.message)||e),6000); }
+}
+async function importRoute(text,fname){
+  const doc=new DOMParser().parseFromString(text,'application/xml');
+  let pts=[...doc.querySelectorAll('trkpt')]; if(!pts.length) pts=[...doc.querySelectorAll('rtept')];
+  if(pts.length<2) throw new Error('aucun point de parcours trouvé dans ce fichier');
+  const step=Math.max(1,Math.ceil(pts.length/3000));
+  const line=pts.filter((_,i)=>i%step===0||i===pts.length-1).map(p=>[+(+p.getAttribute('lat')).toFixed(5),+(+p.getAttribute('lon')).toFixed(5)]);
+  const nm=(doc.querySelector('trk > name, metadata > name, rte > name')||{}).textContent||fname.replace(/\.gpx$/i,'');
+  if(!sset('fr_route',{name:nm.trim(),line})) throw new Error('mémoire pleine');
+  navRestoreRoute();
+}
+function renderRoute(){
+  const r=sget('fr_route',null);
+  $('#rtInfo').textContent = r ? `Parcours chargé : ${r.name} (${kmTxt(NAV.total||0)})` : 'Aucun parcours chargé.';
+  $('#rtDel').classList.toggle('hidden',!r);
+}
+$('#rtImp').addEventListener('click',()=>$('#rtFile').click());
+$('#rtFile').addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0]; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=async()=>{ try{ await importRoute(String(rd.result),f.name); toast('Parcours importé'); }catch(err){ toast('Import impossible : '+err.message,6000); } e.target.value=''; };
+  rd.readAsText(f);
+});
+$('#rtDel').addEventListener('click',()=>{ try{ localStorage.removeItem('fr_route'); }catch(e){} navRestoreRoute(); toast('Parcours retiré'); });
+$('#nv_home').addEventListener('click',()=>{ if(R&&R.mp.length) navTo(R.mp[0][0],R.mp[0][1],'Départ'); else toast('Pas encore de point de départ'); });
+$('#nv_clear').addEventListener('click',()=>{ NAV.kind==='dest'?navRestoreRoute():navClear(); toast('Navigation arrêtée'); });
+
+/* ----- capteurs Bluetooth (cardio, puissance) ----- */
+const SENS={
+  hr:{svc:'0000180d-0000-1000-8000-00805f9b34fb',chr:'00002a37-0000-1000-8000-00805f9b34fb',id:null,name:'',v:null,t:0,connected:false,label:'Cardio'},
+  pw:{svc:'00001818-0000-1000-8000-00805f9b34fb',chr:'00002a63-0000-1000-8000-00805f9b34fb',id:null,name:'',v:null,t:0,cad:null,tc:0,prevRev:null,prevT:null,connected:false,label:'Puissance'}
+};
+const SENS_SAVED=sget('fr_sens',{});
+let BLE=null, bleReady=false;
+const sensFresh=S=>S.connected && S.v!=null && Date.now()-S.t<6000;
+function setSensStatus(kind,txt){ $('#s_'+kind+'_st').textContent=txt; $('#s_'+kind+'_btn').textContent=SENS[kind].connected?'Déconnecter':'Connecter'; }
+function bytesOf(v){
+  if(!v) return [];
+  if(typeof v==='string') return v.trim().split(/\s+/).filter(Boolean).map(h=>parseInt(h,16));
+  if(v.buffer) return Array.from(new Uint8Array(v.buffer,v.byteOffset||0,v.byteLength));
+  return [];
+}
+function onSensData(kind,value){
+  const S=SENS[kind], b=bytesOf(value); if(b.length<2) return;
+  if(kind==='hr'){ S.v=(b[0]&1)?(b[1]|(b[2]<<8)):b[1]; S.t=Date.now(); return; }
+  const flags=b[0]|(b[1]<<8); if(b.length<4) return;
+  let p=b[2]|(b[3]<<8); if(p&0x8000) p-=0x10000;
+  S.v=Math.max(0,p); S.t=Date.now();
+  let off=4; if(flags&1) off+=1; if(flags&4) off+=2; if(flags&16) off+=6;
+  if((flags&32) && b.length>=off+4){
+    const revs=b[off]|(b[off+1]<<8), tm=b[off+2]|(b[off+3]<<8);
+    if(S.prevRev!=null){
+      const dr=(revs-S.prevRev+65536)%65536, dt=(tm-S.prevT+65536)%65536;
+      if(dt>0&&dt<32768){ S.cad=Math.round(dr/dt*1024*60); S.tc=Date.now(); }
+      else if(dt===0 && Date.now()-S.tc>3000) S.cad=0;
+    }
+    S.prevRev=revs; S.prevT=tm;
+  }
+}
+async function sensorConnect(kind,fresh){
+  const S=SENS[kind];
+  try{
+    if(!isNative()) throw new Error('disponible seulement dans l’appli Android');
+    if(!BLE){ BLE=nativePlugin('BluetoothLe'); if(!BLE) throw new Error('plugin Bluetooth absent de cet APK'); }
+    if(!bleReady){ await BLE.initialize({androidNeverForLocation:false}); bleReady=true; }
+    setSensStatus(kind,'recherche…'); $('#s_err').textContent='';
+    let id=!fresh&&SENS_SAVED[kind]?SENS_SAVED[kind].id:null, name=!fresh&&SENS_SAVED[kind]?SENS_SAVED[kind].name:'';
+    if(!id){
+      const d=await BLE.requestDevice({services:[S.svc]});
+      const dev=d.deviceId?d:(d.device||{}); id=dev.deviceId; name=dev.name||'capteur';
+      if(!id) throw new Error('aucun capteur choisi');
+    }
+    S.id=id; S.name=name;
+    await BLE.addListener('disconnected|'+id,()=>{ S.connected=false; setSensStatus(kind,'déconnecté'); });
+    await BLE.connect({deviceId:id,timeout:15000});
+    await BLE.addListener(`notification|${id}|${S.svc}|${S.chr}`,ev=>onSensData(kind,ev&&ev.value));
+    await BLE.startNotifications({deviceId:id,service:S.svc,characteristic:S.chr});
+    S.connected=true; S.prevRev=null;
+    SENS_SAVED[kind]={id,name}; sset('fr_sens',SENS_SAVED);
+    setSensStatus(kind,'connecté · '+name);
+  }catch(e){
+    S.connected=false;
+    const m=String((e&&e.message)||e);
+    if(!/cancel/i.test(m)){ setSensStatus(kind,'échec'); $('#s_err').textContent=S.label+' : '+m; }
+    else setSensStatus(kind,SENS_SAVED[kind]?'mémorisé · '+SENS_SAVED[kind].name:'non connecté');
+  }
+}
+async function sensorDisconnect(kind){
+  const S=SENS[kind];
+  try{ if(BLE&&S.id) await BLE.disconnect({deviceId:S.id}); }catch(e){}
+  S.connected=false; S.v=null; delete SENS_SAVED[kind]; sset('fr_sens',SENS_SAVED);
+  setSensStatus(kind,'non connecté');
+}
+['hr','pw'].forEach(k=>{
+  if(SENS_SAVED[k]) $('#s_'+k+'_st').textContent='mémorisé · '+SENS_SAVED[k].name;
+  $('#s_'+k+'_btn').addEventListener('click',()=>{ SENS[k].connected?sensorDisconnect(k):sensorConnect(k,true); });
+});
+
+
 /* ---------- carte interactive ---------- */
 const TILE=256;
 const TILES=new Map();
@@ -662,11 +1019,13 @@ function mercX(lon,z){ return (lon+180)/360*TILE*Math.pow(2,z); }
 function lonAt(x,z){ return x/(TILE*Math.pow(2,z))*360-180; }
 function latAt(y,z){ const n=Math.PI-2*Math.PI*y/(TILE*Math.pow(2,z)); return 180/Math.PI*Math.atan(0.5*(Math.exp(n)-Math.exp(-n))); }
 const MAP_COLORS={work:'#ef4444',rest:'#22c55e',warm:'#3b82f6',cool:'#3b82f6'};
+let mapUid=0;
 
 function makeMap(cv,src){
-  const M={z:2,lat:30,lon:0,me:null,follow:false,hadFix:false,fitPending:false,onFollow:null};
-  const ctx=cv.getContext('2d');
+  const M={z:2,lat:30,lon:0,me:null,follow:false,hadFix:false,fitPending:false,onFollow:null,hits:[],infoEl:null};
+  const ctx=cv.getContext('2d'), uid=++mapUid;
   let W=0,H=0,dpr=1,raf=0;
+  const layer=()=>LAYERS[cfg.mapLayer]||LAYERS.osm;
   function size(){
     dpr=window.devicePixelRatio||1;
     const w=cv.clientWidth,h=cv.clientHeight; if(!w||!h) return false;
@@ -682,7 +1041,7 @@ function makeMap(cv,src){
     schedule();
   }
   function zoomAt(px,py,nz){
-    nz=Math.max(2,Math.min(19.5,nz));
+    nz=Math.max(2,Math.min(Math.min(19.5,layer().max+2),nz));
     const z=M.z, left=mercX(M.lon,z)-W/2, top=mercY(M.lat,z)-H/2;
     const lon0=lonAt(left+px,z), lat0=latAt(top+py,z);
     M.z=nz;
@@ -690,18 +1049,23 @@ function makeMap(cv,src){
     M.lat=Math.max(-84,Math.min(84,latAt(mercY(lat0,nz)-py+H/2,nz)));
     schedule();
   }
+  function geoAt(px,py){
+    const z=M.z, left=mercX(M.lon,z)-W/2, top=mercY(M.lat,z)-H/2;
+    return {lon:lonAt(left+px,z),lat:latAt(top+py,z)};
+  }
   function doFit(){
-    const pts=src.pts(), arr=pts.map(p=>[p[0],p[1]]);
+    const arr=src.pts().map(p=>[p[0],p[1]]);
     if(M.me) arr.push([M.me.lat,M.me.lon]);
+    if(src.live && NAV.line){ const st=Math.max(1,Math.ceil(NAV.line.length/300)); NAV.line.forEach((p,i)=>{ if(i%st===0) arr.push(p); }); }
     if(!arr.length) return;
     const lats=arr.map(a=>a[0]), lons=arr.map(a=>a[1]);
     const mnLa=Math.min(...lats),mxLa=Math.max(...lats),mnLo=Math.min(...lons),mxLo=Math.max(...lons);
     let z=17; const PAD=40;
-    for(let t=19;t>=2;t--){
+    for(let t=Math.min(19,layer().max);t>=2;t--){
       const w=mercX(mxLo,t)-mercX(mnLo,t), h=mercY(mnLa,t)-mercY(mxLa,t);
       if(w<=W-2*PAD && h<=H-2*PAD){ z=t; break; }
     }
-    if(mxLa-mnLa<1e-5 && mxLo-mnLo<1e-5) z=17;
+    if(mxLa-mnLa<1e-5 && mxLo-mnLo<1e-5) z=Math.min(17,layer().max);
     M.z=z;
     M.lon=lonAt((mercX(mnLo,z)+mercX(mxLo,z))/2,z);
     M.lat=latAt((mercY(mnLa,z)+mercY(mxLa,z))/2,z);
@@ -710,32 +1074,42 @@ function makeMap(cv,src){
     if(!size()) return;
     if(M.fitPending){ M.fitPending=false; doFit(); }
     ctx.setTransform(dpr,0,0,dpr,0,0);
+    const L=layer(), lid=cfg.mapLayer in LAYERS?cfg.mapLayer:'osm';
     const z=M.z, k=TILE*Math.pow(2,z);
     const left=mercX(M.lon,z)-W/2, top=mercY(M.lat,z)-H/2;
     ctx.fillStyle='#e5e7eb'; ctx.fillRect(0,0,W,H);
     // fond de carte
-    const tz=Math.max(1,Math.min(19,Math.round(z))), ts=TILE*Math.pow(2,z-tz), n=Math.pow(2,tz);
+    const tz=Math.max(1,Math.min(19,L.max,Math.round(z))), ts=TILE*Math.pow(2,z-tz), n=Math.pow(2,tz);
     const x0=Math.floor(left/ts), x1=Math.floor((left+W)/ts), y0=Math.floor(top/ts), y1=Math.floor((top+H)/ts);
     for(let tx=x0;tx<=x1;tx++) for(let ty=y0;ty<=y1;ty++){
       if(ty<0||ty>=n) continue;
-      const key=`${tz}/${((tx%n)+n)%n}/${ty}`;
+      const xx=((tx%n)+n)%n, key=`${lid}/${tz}/${xx}/${ty}`;
       let t=TILES.get(key);
       if(!t){
         if(TILES.size>400){ let c=0; for(const kk of TILES.keys()){ TILES.delete(kk); if(++c>150) break; } }
         t={img:new Image(),ok:false};
-        t.img.onload=()=>{ t.ok=true; M.schedule(); ALLMAPS.forEach(m=>m.schedule()); };
-        t.img.src=`https://tile.openstreetmap.org/${key}.png`;
+        t.img.onload=()=>{ t.ok=true; ALLMAPS.forEach(m=>m.schedule()); };
+        t.img.src=L.url(tz,xx,ty);
         TILES.set(key,t);
       }
       if(t.ok) ctx.drawImage(t.img,tx*ts-left,ty*ts-top,ts+0.6,ts+0.6);
     }
-    // tracé
-    const P=src.pts(), PH=src.phases();
     const X=lon=>(lon+180)/360*k-left;
     const Y=lat=>{ const r=lat*Math.PI/180; return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*k-top; };
+    ctx.lineJoin='round'; ctx.lineCap='round';
+    // parcours / itinéraire à suivre
+    if(src.live && NAV.line && NAV.line.length>1){
+      const pl=NAV.line;
+      ctx.beginPath(); ctx.moveTo(X(pl[0][1]),Y(pl[0][0]));
+      for(let i=1;i<pl.length;i++) ctx.lineTo(X(pl[i][1]),Y(pl[i][0]));
+      ctx.strokeStyle='#fff'; ctx.lineWidth=10; ctx.stroke();
+      ctx.strokeStyle='#7c3aed'; ctx.lineWidth=6; ctx.stroke();
+      const e=pl[pl.length-1]; ctx.font='24px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='bottom'; ctx.fillText('🏁',X(e[1]),Y(e[0])+4); ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+    }
+    // tracé enregistré
+    const P=src.pts(), PH=src.phases();
     const col=ph=>MAP_COLORS[(PH[ph]||{}).type]||'#3b82f6';
     if(P.length>1){
-      ctx.lineJoin='round'; ctx.lineCap='round';
       ctx.beginPath(); ctx.moveTo(X(P[0][1]),Y(P[0][0]));
       for(let i=1;i<P.length;i++) ctx.lineTo(X(P[i][1]),Y(P[i][0]));
       ctx.strokeStyle='#fff'; ctx.lineWidth=8; ctx.stroke();
@@ -749,9 +1123,31 @@ function makeMap(cv,src){
     }
     const dot=(lat,lon,c,r)=>{ ctx.beginPath(); ctx.arc(X(lon),Y(lat),r,0,7); ctx.fillStyle=c; ctx.fill(); ctx.lineWidth=3; ctx.strokeStyle='#fff'; ctx.stroke(); };
     if(P.length){ dot(P[0][0],P[0][1],'#16a34a',8); if(!src.live && P.length>1) dot(P[P.length-1][0],P[P.length-1][1],'#111827',8); }
+    // lieux utiles
+    M.hits=[];
+    if(z>=13 && anyPoi()){
+      const s=latAt(top+H,z), nn=latAt(top,z), w=lonAt(left,z), e=lonAt(left+W,z);
+      poiEnsure(s,w,nn,e);
+      const i0=Math.floor(s/POI_CELL), i1=Math.floor(nn/POI_CELL), j0=Math.floor(w/POI_CELL), j1=Math.floor(e/POI_CELL);
+      ctx.font='17px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      let drawn=0;
+      for(let i=i0;i<=i1;i++) for(let j=j0;j<=j1;j++){
+        const c=POI_CACHE.get(i+','+j); if(!c) continue;
+        for(const it of c.items){
+          if(!cfg.poi[it.cat] || drawn>400) continue;
+          const x=X(it.lon), y=Y(it.lat);
+          if(x<-20||x>W+20||y<-20||y>H+20) continue;
+          drawn++;
+          ctx.beginPath(); ctx.arc(x,y,14,0,7); ctx.fillStyle='#fff'; ctx.fill(); ctx.lineWidth=2.5; ctx.strokeStyle=POI_CATS[it.cat].col; ctx.stroke();
+          ctx.fillStyle='#000'; ctx.fillText(POI_CATS[it.cat].icon,x,y+1);
+          M.hits.push({x,y,it});
+        }
+      }
+      ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+    }
     if(M.me) dot(M.me.lat,M.me.lon,'#2563eb',9);
     if(src.live && !M.me){ ctx.fillStyle='#111827aa'; ctx.font='14px sans-serif'; ctx.textAlign='center'; ctx.fillText('En attente du signal GPS…',W/2,H/2); ctx.textAlign='left'; }
-    ctx.font='10px sans-serif'; ctx.fillStyle='#111827cc'; ctx.fillText('© OpenStreetMap',W-92,H-6);
+    ctx.font='10px sans-serif'; ctx.fillStyle='#111827cc'; ctx.textAlign='right'; ctx.fillText(L.attr,W-4,H-6); ctx.textAlign='left';
   }
   M.schedule=schedule; M.draw=draw; M.zoomAt=zoomAt;
   M.zoomBy=d=>{ size(); zoomAt(W/2,H/2,M.z+d); };
@@ -767,22 +1163,63 @@ function makeMap(cv,src){
     else if(M.follow){ M.lat=lat; M.lon=lon; }
     schedule();
   };
-  M.reset=()=>{ M.me=null; M.hadFix=false; M.z=2; M.lat=30; M.lon=0; M.fitPending=false; if(src.live) setFollow(true); else setFollow(false); };
+  M.reset=()=>{ M.me=null; M.hadFix=false; M.z=2; M.lat=30; M.lon=0; M.fitPending=false; if(M.infoEl) M.infoEl.classList.add('hidden'); setFollow(!!src.live); };
 
-  // ----- gestes : glisser, pincer, double-tape, molette -----
-  const ptrs=new Map(); let lastDist=0, lastTap=0, lastTapPos=null, moved=0;
+  // ----- panneau fond de carte / lieux et fenêtre d'info -----
+  const box=cv.parentElement, btns=box.querySelector('.mapbtns');
+  const pb=document.createElement('button'); pb.textContent='🗂'; pb.title='Fond de carte et lieux utiles'; btns.appendChild(pb);
+  const panel=document.createElement('div'); panel.className='mappanel hidden'; box.appendChild(panel);
+  M.infoEl=document.createElement('div'); M.infoEl.className='mapinfo hidden'; box.appendChild(M.infoEl);
+  function renderPanel(){
+    panel.innerHTML='<b>Fond de carte</b>'+Object.keys(LAYERS).map(k=>`<label class="pl"><input type="radio" name="ly${uid}" value="${k}" ${cfg.mapLayer===k?'checked':''}> ${LAYERS[k].name}</label>`).join('')
+      +'<b style="display:block;margin-top:8px">Lieux utiles (zoom 13 ou plus)</b>'
+      +Object.keys(POI_CATS).map(k=>`<label class="pl"><input type="checkbox" data-poi="${k}" ${cfg.poi[k]?'checked':''}> ${POI_CATS[k].icon} ${POI_CATS[k].name}</label>`).join('')
+      +'<div class="hint" style="color:#555">Données OpenStreetMap, chargées en ligne.</div>';
+    panel.querySelectorAll('input[type=radio]').forEach(r=>r.onchange=()=>{ cfg.mapLayer=r.value; sset('fr_cfg',cfg); ALLMAPS.forEach(m=>m.schedule()); });
+    panel.querySelectorAll('[data-poi]').forEach(c=>c.onchange=()=>{ cfg.poi[c.dataset.poi]=c.checked; sset('fr_cfg',cfg); ALLMAPS.forEach(m=>m.schedule()); });
+  }
+  pb.onclick=()=>{ renderPanel(); panel.classList.toggle('hidden'); };
+  M.showInfo=(html,lat,lon,name)=>{
+    const el=M.infoEl;
+    el.innerHTML=html+`<div class="btns" style="margin-top:6px">${src.live?'<button class="sm" data-go>🧭 Y aller</button>':''}<button class="sm" data-x>Fermer</button></div>`;
+    el.classList.remove('hidden');
+    el.querySelector('[data-x]').onclick=()=>el.classList.add('hidden');
+    const g=el.querySelector('[data-go]'); if(g) g.onclick=()=>{ el.classList.add('hidden'); navTo(lat,lon,name); };
+  };
+  function showPoi(it){
+    const c=POI_CATS[it.cat], me=M.me||(R&&R.last?{lat:R.last.lat,lon:R.last.lon}:null);
+    const d=me?kmTxt(hav(me,{lat:it.lat,lon:it.lon}))+' à vol d’oiseau':'';
+    let extra='';
+    if(it.cat==='cemetery') extra='<br><small>Il y a souvent un robinet (pour les fleurs) : l’eau n’est en général pas potable, à vérifier sur place.</small>';
+    if(it.cat==='water') extra='<br><small>Point d’eau potable signalé sur OpenStreetMap (peut être hors service).</small>';
+    M.showInfo(`<b>${c.icon} ${esc(it.name||c.name)}</b><br><small>${esc(c.name)}${d?' · '+d:''}</small>${extra}`,it.lat,it.lon,it.name||c.name);
+  }
+
+  // ----- gestes : glisser, pincer, double-tape, appui long, molette -----
+  const ptrs=new Map(); let lastDist=0, lastTap=0, lastTapPos=null, moved=0, lpTimer=0, lpFired=false;
   const pos=e=>{ const r=cv.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; };
   cv.addEventListener('pointerdown',e=>{
     try{ cv.setPointerCapture(e.pointerId); }catch(_){}
-    ptrs.set(e.pointerId,pos(e)); moved=0;
-    if(ptrs.size===2){ const [a,b]=[...ptrs.values()]; lastDist=Math.hypot(a.x-b.x,a.y-b.y); }
+    ptrs.set(e.pointerId,pos(e)); moved=0; lpFired=false;
+    panel.classList.add('hidden');
+    if(ptrs.size===2){ const [a,b]=[...ptrs.values()]; lastDist=Math.hypot(a.x-b.x,a.y-b.y); clearTimeout(lpTimer); }
+    else if(src.live){
+      const p0=pos(e); clearTimeout(lpTimer);
+      lpTimer=setTimeout(()=>{
+        if(ptrs.size===1 && moved<8){
+          lpFired=true; try{ navigator.vibrate&&navigator.vibrate(40); }catch(_){}
+          const g=geoAt(p0.x,p0.y);
+          M.showInfo(`<b>📍 Point choisi</b><br><small>${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}</small>`,g.lat,g.lon,'Point choisi');
+        }
+      },650);
+    }
   });
   cv.addEventListener('pointermove',e=>{
     if(!ptrs.has(e.pointerId)) return;
     const o=ptrs.get(e.pointerId), p=pos(e);
-    if(ptrs.size===1){ moved+=Math.abs(p.x-o.x)+Math.abs(p.y-o.y); pan(p.x-o.x,p.y-o.y); }
+    if(ptrs.size===1){ moved+=Math.abs(p.x-o.x)+Math.abs(p.y-o.y); if(moved>=8) clearTimeout(lpTimer); pan(p.x-o.x,p.y-o.y); }
     else if(ptrs.size===2){
-      const others=[...ptrs.entries()].filter(([id])=>id!==e.pointerId).map(x=>x[1]); const q=others[0];
+      const q=[...ptrs.entries()].filter(([id])=>id!==e.pointerId).map(x=>x[1])[0];
       const oldMid={x:(o.x+q.x)/2,y:(o.y+q.y)/2}, newMid={x:(p.x+q.x)/2,y:(p.y+q.y)/2};
       const d=Math.hypot(p.x-q.x,p.y-q.y); moved+=5;
       if(lastDist>0 && d>0) zoomAt(newMid.x,newMid.y,M.z+Math.log2(d/lastDist));
@@ -792,10 +1229,15 @@ function makeMap(cv,src){
     ptrs.set(e.pointerId,p);
   });
   const up=e=>{
+    clearTimeout(lpTimer);
     if(!ptrs.has(e.pointerId)) return;
     const p=ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
     if(ptrs.size<2) lastDist=0;
-    if(moved<8 && ptrs.size===0){
+    if(moved<8 && ptrs.size===0 && !lpFired && e.type==='pointerup'){
+      let best=null,bd=26;
+      M.hits.forEach(h=>{ const d=Math.hypot(h.x-p.x,h.y-p.y); if(d<bd){ bd=d; best=h; } });
+      if(best){ showPoi(best.it); lastTap=0; return; }
+      M.infoEl.classList.add('hidden');
       const now=Date.now();
       if(now-lastTap<320 && lastTapPos && Math.hypot(p.x-lastTapPos.x,p.y-lastTapPos.y)<30){ zoomAt(p.x,p.y,M.z+1); lastTap=0; }
       else { lastTap=now; lastTapPos=p; }
@@ -806,6 +1248,7 @@ function makeMap(cv,src){
   window.addEventListener('resize',schedule);
   return M;
 }
+
 const ALLMAPS=[];
 const mapDone=makeMap($('#map'),{live:false,pts:()=>CUR?CUR.pts:[],phases:()=>CUR?CUR.phases:[]});
 const liveMap=makeMap($('#mapLive'),{live:true,pts:()=>R?R.mp:[],phases:()=>R?R.phases:[]});
@@ -889,7 +1332,7 @@ function gpxName(S){
 function buildGPX(S){
   const name=`${ACTS[S.act]||'Séance'} ${S.name}`;
   let x='<?xml version="1.0" encoding="UTF-8"?>\n';
-  x+='<gpx version="1.1" creator="Fractionné" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">\n';
+  x+='<gpx version="1.1" creator="Fractionné" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">\n';
   x+=`<metadata><name>${esc(name)}</name><time>${new Date(S.date).toISOString()}</time></metadata>\n`;
   S.phases.forEach((p,i)=>{
     if(p.type!=='work') return;
@@ -905,7 +1348,15 @@ function buildGPX(S){
     pts.forEach(q=>{
       x+=`<trkpt lat="${q[0].toFixed(6)}" lon="${q[1].toFixed(6)}">`;
       if(q[2]!=null) x+=`<ele>${q[2].toFixed(1)}</ele>`;
-      x+=`<time>${new Date(q[3]).toISOString()}</time></trkpt>\n`;
+      x+=`<time>${new Date(q[3]).toISOString()}</time>`;
+      const hr=q[5], pw=q[6], cd=q[7];
+      if(hr!=null||pw!=null||cd!=null){
+        x+='<extensions>';
+        if(pw!=null) x+=`<power>${pw}</power>`;
+        if(hr!=null||cd!=null){ x+='<gpxtpx:TrackPointExtension>'; if(hr!=null) x+=`<gpxtpx:hr>${hr}</gpxtpx:hr>`; if(cd!=null) x+=`<gpxtpx:cad>${cd}</gpxtpx:cad>`; x+='</gpxtpx:TrackPointExtension>'; }
+        x+='</extensions>';
+      }
+      x+='</trkpt>\n';
     });
     x+='</trkseg>\n';
   });
@@ -980,7 +1431,7 @@ $('#hist').addEventListener('click',e=>{
   const find=id=>h.find(x=>String(x.id)===id);
   if(b.dataset.view){ const s=find(b.dataset.view); if(s) showSummary(s,false); }
   if(b.dataset.gpx){ const s=find(b.dataset.gpx); if(s) exportFile(gpxName(s),buildGPX(s),'application/gpx+xml'); }
-  if(b.dataset.del && confirm('Supprimer cette séance de l’historique ?')){ sset('fr_hist',h.filter(x=>String(x.id)!==b.dataset.del)); renderLists(); }
+  if(b.dataset.del && confirm('Supprimer cette séance de l’historique ?')){ sset('fr_hist',h.filter(x=>String(x.id)!==b.dataset.del)); renderLists(); bkSoon(); }
 });
 $('#tpls').addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b) return;
@@ -989,7 +1440,7 @@ $('#tpls').addEventListener('click',e=>{
     const x=t.find(q=>String(q.id)===b.dataset.load);
     if(x){ Object.assign(cfg,{activity:x.activity,warm:x.warm,cool:x.cool,rounds:x.rounds,wMode:x.wMode,wVal:x.wVal,rMode:x.rMode,rVal:x.rVal}); sset('fr_cfg',cfg); fillSetup(); $('#tplName').value=x.name; toast('Séance « '+x.name+' » chargée'); window.scrollTo(0,0); }
   }
-  if(b.dataset.tdel && confirm('Supprimer cette séance enregistrée ?')){ sset('fr_tpl',t.filter(q=>String(q.id)!==b.dataset.tdel)); renderLists(); }
+  if(b.dataset.tdel && confirm('Supprimer cette séance enregistrée ?')){ sset('fr_tpl',t.filter(q=>String(q.id)!==b.dataset.tdel)); renderLists(); bkSoon(); }
 });
 $('#tplSave').addEventListener('click',()=>{
   readSetup();
@@ -997,14 +1448,22 @@ $('#tplSave').addEventListener('click',()=>{
   const t=sget('fr_tpl',[]).filter(x=>x.name!==name);
   t.unshift({id:Date.now(),name,activity:cfg.activity,warm:cfg.warm,cool:cfg.cool,rounds:cfg.rounds,wMode:cfg.wMode,wVal:cfg.wVal,rMode:cfg.rMode,rVal:cfg.rVal});
   if(sset('fr_tpl',t)){ toast('Séance « '+name+' » enregistrée'); $('#tplName').value=''; } else toast('Mémoire pleine : enregistrement impossible');
-  renderLists();
+  renderLists(); bkSoon();
 });
 
 /* ---------- sauvegarde / restauration ---------- */
+function backupPayload(){ return {v:1,cfg,alerts,tpl:sget('fr_tpl',[]),hist:sget('fr_hist',[]),route:sget('fr_route',null),sens:sget('fr_sens',{})}; }
+function importData(d){
+  const merge=(key,inc)=>{ const cur=sget(key,[]); const ids=new Set(cur.map(x=>x.id)); (inc||[]).forEach(x=>{ if(!ids.has(x.id)) cur.push(x); }); cur.sort((a,b)=>b.id-a.id); sset(key,cur); };
+  merge('fr_tpl',d.tpl); merge('fr_hist',d.hist);
+  if(d.alerts){ alerts=Object.assign(alerts,d.alerts); sset('fr_alerts',alerts); }
+  if(d.cfg){ cfg=Object.assign({},DEF,d.cfg); cfg.poi=Object.assign({},DEF.poi,cfg.poi||{}); sset('fr_cfg',cfg); }
+  if(d.route && !sget('fr_route',null)){ sset('fr_route',d.route); navRestoreRoute(); }
+  fillSetup(); renderLists();
+}
 $('#bkExp').addEventListener('click',()=>{
-  const data={v:1,cfg,alerts,tpl:sget('fr_tpl',[]),hist:sget('fr_hist',[])};
   const d=new Date();
-  exportFile(`fractionne-sauvegarde-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.json`,JSON.stringify(data),'application/json');
+  exportFile(`fractionne-sauvegarde-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.json`,JSON.stringify(backupPayload()),'application/json');
 });
 $('#bkImp').addEventListener('click',()=>$('#bkFile').click());
 $('#bkFile').addEventListener('change',e=>{
@@ -1014,19 +1473,55 @@ $('#bkFile').addEventListener('change',e=>{
     try{
       const d=JSON.parse(rd.result);
       if(!d||d.v!==1) throw new Error('fichier non reconnu');
-      const merge=(key,inc)=>{ const cur=sget(key,[]); const ids=new Set(cur.map(x=>x.id)); (inc||[]).forEach(x=>{ if(!ids.has(x.id)) cur.push(x); }); cur.sort((a,b)=>b.id-a.id); sset(key,cur); };
-      merge('fr_tpl',d.tpl); merge('fr_hist',d.hist);
-      if(d.alerts){ alerts=Object.assign(alerts,d.alerts); sset('fr_alerts',alerts); }
-      if(d.cfg){ cfg=Object.assign({},DEF,d.cfg); sset('fr_cfg',cfg); }
-      fillSetup(); renderLists(); toast('Sauvegarde importée');
+      importData(d); toast('Sauvegarde importée');
     }catch(err){ toast('Import impossible : '+err.message); }
     e.target.value='';
   };
   rd.readAsText(f);
 });
 
+// copie automatique dans Documents/Fractionne (téléphone), survit aux mises à jour et aux désinstallations
+let bkState={ok:null,msg:'',t:0}, bkT=0;
+function bkSoon(){ clearTimeout(bkT); bkT=setTimeout(()=>autoBackup(),800); }
+function renderBk(){
+  const el=$('#bkState');
+  if(!isNative()){ el.textContent='Copie automatique : disponible dans l’appli Android.'; return; }
+  el.textContent = bkState.ok===true ? `✅ Dernière copie auto : ${new Date(bkState.t).toLocaleString('fr-FR')} (Documents/Fractionne)`
+    : bkState.ok===false ? '⚠️ Copie auto impossible : '+bkState.msg
+    : 'Copie auto dans Documents/Fractionne après chaque séance.';
+}
+async function writeDoc(path,text){
+  const FS=nativePlugin('Filesystem'); if(!FS) throw new Error('plugin Filesystem absent');
+  try{ const p=await FS.checkPermissions(); if(p&&p.publicStorage&&p.publicStorage!=='granted') await FS.requestPermissions(); }catch(e){}
+  return FS.writeFile({path:'Fractionne/'+path,data:text,directory:'DOCUMENTS',encoding:'utf8',recursive:true});
+}
+async function autoBackup(S){
+  if(!isNative()) return;
+  try{
+    const txt=JSON.stringify(backupPayload()), d=new Date();
+    await writeDoc('sauvegarde.json',txt);
+    await writeDoc(`sauvegardes/sauvegarde-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.json`,txt);
+    if(S&&S.pts&&S.pts.length) await writeDoc('GPX/'+gpxName(S),buildGPX(S));
+    bkState={ok:true,t:Date.now()};
+  }catch(e){ bkState={ok:false,msg:String((e&&e.message)||e)}; }
+  renderBk();
+}
+async function restoreFromDocs(auto){
+  try{
+    const FS=nativePlugin('Filesystem'); if(!FS) throw new Error('plugin Filesystem absent');
+    try{ const p=await FS.checkPermissions(); if(p&&p.publicStorage&&p.publicStorage!=='granted') await FS.requestPermissions(); }catch(e){}
+    const r=await FS.readFile({path:'Fractionne/sauvegarde.json',directory:'DOCUMENTS',encoding:'utf8'});
+    const d=JSON.parse(typeof r.data==='string'?r.data:await r.data.text());
+    const n=(d.hist||[]).length, t=(d.tpl||[]).length;
+    if(!n&&!t){ if(!auto) toast('La sauvegarde est vide'); return; }
+    if(confirm(`Sauvegarde trouvée : ${n} séance(s) dans l’historique et ${t} séance(s) enregistrée(s). La restaurer ?`)){ importData(d); toast('Sauvegarde restaurée'); }
+  }catch(e){ if(!auto) toast('Aucune sauvegarde lisible dans Documents/Fractionne ('+((e&&e.message)||e)+')',6000); }
+}
+$('#bkRes').addEventListener('click',()=>{ if(!isNative()) toast('Disponible dans l’appli Android'); else restoreFromDocs(false); });
+
 $('#go').addEventListener('click',startSession);
-fillSetup(); renderLists();
+fillSetup(); renderLists(); navRestoreRoute(); renderBk();
+if(isNative() && !sget('fr_hist',[]).length && !sget('fr_tpl',[]).length) setTimeout(()=>restoreFromDocs(true),1200);
 </script>
 </body>
 </html>
