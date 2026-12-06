@@ -20,10 +20,8 @@ add = ''
 for q in perms:
     if q not in s:
         add += f'    <uses-permission android:name="{q}" />\n'
-# Stockage partagé pour les anciennes versions d'Android (Documents/Fractionne)
-# NB : BLUETOOTH et BLUETOOTH_ADMIN sont déjà déclarés par le plugin
-# @capacitor-community/bluetooth-le (maxSdkVersion=30) : ne pas les redéclarer ici,
-# sinon le manifest merger échoue.
+# anciennes versions d'Android : Bluetooth classique + stockage partagé (Documents/Fractionne)
+# (BLUETOOTH et BLUETOOTH_ADMIN sont déjà déclarés par le plugin Bluetooth : ne pas les redéclarer, sinon conflit de fusion)
 for q in ['android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE']:
     if f'"{q}"' not in s:
         add += f'    <uses-permission android:name="{q}" android:maxSdkVersion="32" />\n'
