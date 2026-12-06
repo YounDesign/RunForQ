@@ -240,6 +240,10 @@ details>summary::-webkit-details-marker{display:none}
     <p class="hint">Ceinture ou montre cardio (mode « diffusion de la fréquence cardiaque »), capteur de puissance vélo. Ils s'enregistrent dans le GPX.</p>
     <div class="row"><span>❤️ Cardio : <b id="s_hr_st">non connecté</b></span><button class="sm" id="s_hr_btn">Connecter</button></div>
     <div class="row"><span>⚡ Puissance : <b id="s_pw_st">non connecté</b></span><button class="sm" id="s_pw_btn">Connecter</button></div>
+    <div class="row"><span>🚴 Cadence vélo : <b id="s_cs_st">non connecté</b></span><button class="sm" id="s_cs_btn">Connecter</button></div>
+    <div class="row"><span>👟 Cadence course (foot pod) : <b id="s_ft_st">non connecté</b></span><button class="sm" id="s_ft_btn">Connecter</button></div>
+    <div class="row"><span>🚗 Radar (Garmin Varia) : <b id="s_rd_st">non connecté</b></span><button class="sm" id="s_rd_btn">Connecter</button></div>
+    <p class="hint">Radar : fonction expérimentale, je n’ai pas pu la tester avec un vrai radar. Ajoute la tuile « Radar » pour voir le nombre de véhicules et la distance du plus proche, avec alerte vocale « Voiture derrière ».</p>
     <div class="hint" id="s_err"></div>
   </div>
 
@@ -295,16 +299,7 @@ details>summary::-webkit-details-marker{display:none}
     <div id="time">0:00</div>
     <div class="bar"><i id="pbar"></i></div>
     <div id="inst"></div>
-    <div class="stats">
-      <div><b id="t0b">0:00</b><span id="t0s">Temps total</span></div>
-      <div><b id="t1b">0.00</b><span id="t1s">Distance (km)</span></div>
-      <div><b id="t2b">–</b><span id="t2s">Allure</span></div>
-    </div>
-    <div class="stats hidden" id="sens">
-      <div><b id="hr">–</b><span>❤️ FC (bpm)</span></div>
-      <div><b id="pw">–</b><span>⚡ Puissance (W)</span></div>
-      <div><b id="cad">–</b><span>Cadence (tr/min)</span></div>
-    </div>
+    <div class="stats" id="tiles"></div>
   </div>
 
   <div id="tab_map" class="hidden">
@@ -442,13 +437,14 @@ const DEF={activity:'run',warm:5,cool:5,rounds:8,wMode:'time',wVal:30,rMode:'tim
   mode:'simple',
   plan:{series:1,seriesRest:0,blocks:[{reps:6,steps:[{k:'work',m:'time',v:30},{k:'rest',m:'time',v:30}]}]},
   tgt:{run:{on:false,a:270,b:285},walk:{on:false,a:420,b:480},bike:{on:false,a:25,b:30}},
-  warnT:10,warnD:50,countdown:3,weight:70,theme:'night',
+  warnT:10,warnD:50,countdown:0,weight:70,theme:'night',
   slots:{run:['tot','dist','pace'],walk:['tot','dist','pace'],bike:['tot','dist','speed']}};
 const defCopy=()=>JSON.parse(JSON.stringify(DEF));
 function normCfg(c){
   c.poi=Object.assign({},DEF.poi,c.poi||{});
   c.tgt=Object.assign(JSON.parse(JSON.stringify(DEF.tgt)),c.tgt||{});
   c.slots=Object.assign(JSON.parse(JSON.stringify(DEF.slots)),c.slots||{});
+  if(!c.v2){ c.v2=1; c.countdown=0; }          // une seule fois : plus d'attente de 3 s au départ
   if(!c.plan||!Array.isArray(c.plan.blocks)||!c.plan.blocks.length) c.plan=JSON.parse(JSON.stringify(DEF.plan));
   return c;
 }
@@ -646,18 +642,36 @@ function renderTgtAll(){
 
 function slotsRender(el,pfx,act){
   el.dataset.act=act;
-  el.innerHTML=[0,1,2].map(i=>`<div class="row" style="padding:4px 0"><span>Tuile ${i+1}</span><select id="${pfx}${i}" style="width:68%">${Object.keys(TILE_DEFS).map(k=>`<option value="${k}"${cfg.slots[act][i]===k?' selected':''}>${TILE_DEFS[k].n}</option>`).join('')}</select></div>`).join('');
+  const opts=sel=>Object.keys(TILE_DEFS).map(k=>`<option value="${k}"${sel===k?' selected':''}>${TILE_DEFS[k].n}</option>`).join('');
+  el.innerHTML=cfg.slots[act].map((v,i)=>`<div class="row" style="padding:4px 0"><span>${i+1}</span><select data-i="${i}" style="width:62%">${opts(v)}</select><button class="sm" data-del="${i}" title="Retirer">✕</button></div>`).join('')
+    +`<button class="sm" data-add="1" style="margin-top:6px">＋ Ajouter une tuile</button>`;
 }
 function renderSlotsAll(){
   $('#slotLabel').textContent=ACTS[cfg.activity];
   slotsRender($('#slotsSetup'),'ss',cfg.activity);
   if(R&&!R.ended){ $('#slotLiveLabel').textContent='— '+ACTS[R.act]; slotsRender($('#slotsLive'),'sl',R.act); }
 }
-['#slotsSetup','#slotsLive'].forEach(sel=>$(sel).addEventListener('change',e=>{
-  const act=$(sel).dataset.act; if(!act||!e.target.id) return;
-  const i=+e.target.id.slice(-1); cfg.slots[act][i]=e.target.value; sset('fr_cfg',cfg);
-  if(R&&!R.ended) tick();
-}));
+function slotsChanged(){ sset('fr_cfg',cfg); renderSlotsAll(); if(R&&!R.ended){ tilesKey=''; tick(); } }
+['#slotsSetup','#slotsLive'].forEach(sel=>{
+  $(sel).addEventListener('change',e=>{
+    const act=$(sel).dataset.act, i=e.target.dataset.i; if(!act||i==null) return;
+    cfg.slots[act][+i]=e.target.value; slotsChanged();
+  });
+  $(sel).addEventListener('click',e=>{
+    const act=$(sel).dataset.act, b=e.target.closest('button'); if(!act||!b) return;
+    if(b.dataset.add){ cfg.slots[act].push('tot'); slotsChanged(); }
+    else if(b.dataset.del!=null){ cfg.slots[act].splice(+b.dataset.del,1); slotsChanged(); }
+  });
+});
+let tilesKey='';
+function renderTiles(){
+  const sl=(cfg.slots[R.act]||DEF.slots.run).filter(k=>TILE_DEFS[k]), box=$('#tiles'), key=sl.join(',');
+  if(key!==tilesKey){
+    tilesKey=key; box.style.gridTemplateColumns='repeat('+(sl.length===1?1:sl.length===2||sl.length===4?2:3)+',1fr)';
+    box.innerHTML=sl.map((k,i)=>`<div><b id="tb${i}">–</b><span>${TILE_DEFS[k].n}</span></div>`).join('');
+  }
+  sl.forEach((k,i)=>{ const e=document.getElementById('tb'+i); if(e){ const v=String(TILE_DEFS[k].v()); if(e.textContent!==v) e.textContent=v; } });
+}
 
 /* ---------- signaux de distance ---------- */
 [0,1].forEach(k=>{
@@ -754,7 +768,8 @@ const TILE_DEFS={
   stime:{n:'Temps de l’étape',v:()=>fmt(phaseElapsed())},
   hr:{n:'❤️ Fréquence cardiaque',v:()=>sensFresh(SENS.hr)?SENS.hr.v:'–'},
   pw:{n:'⚡ Puissance (W)',v:()=>sensFresh(SENS.pw)?SENS.pw.v:'–'},
-  cad:{n:'Cadence (tr/min)',v:()=>(sensFresh(SENS.pw)&&SENS.pw.cad!=null)?SENS.pw.cad:'–'},
+  cad:{n:'Cadence (tr/min ou pas/min)',v:()=>{const c=cadNow();return c==null?'–':c;}},
+  rad:{n:'🚗 Radar (véhicules · distance)',v:()=>radTxt()},
   elev:{n:'Dénivelé + (m)',v:()=>Math.round(R.el.up)},
   kcal:{n:'Calories (≈ kcal)',v:()=>Math.round(calcKcal(R.act,totalDist()/1000,totalTime(),pwAvgNow()))}
 };
@@ -789,10 +804,10 @@ function beginSession(){
      last:null,lastSec:null,ended:null,act:cfg.activity,name:sessionName(L),L,mp:[],
      al:JSON.parse(JSON.stringify(alerts[cfg.activity])),alertN:[0,0],lastSample:-1,laps:[],rec:[],kmT:[],el:{ref:null,up:0,down:0},warned:false,tgtState:0,tgtLast:0,
      sm:{hr:{sum:{},n:{},max:0,all:0,alln:0},pw:{sum:{},n:{},max:0,all:0,alln:0}}};
-  $('#skip').classList.toggle('hidden',cfg.mode==='free'); $('#inst').textContent='';
+  tilesKey=''; $('#skip').classList.toggle('hidden',cfg.mode==='free'); $('#inst').textContent='';
   show('run'); showTab('main'); liveMap.reset();
   if(NAV.line){ NAV.along=0; NAV.si=1; NAV.ann={}; NAV.arrived=false; NAV.offCount=0; navBanner(); }
-  if(isNative()) ['hr','pw'].forEach(k=>{ if(SENS_SAVED[k]&&!SENS[k].connected) sensorConnect(k,false); });
+  if(isNative()) SKEYS.forEach(k=>{ if(SENS_SAVED[k]&&!SENS[k].connected) sensorConnect(k,false); });
   tone(1,.01);                       // débloque l'audio (geste utilisateur)
   enterPhase(0);
   if(cfg.gps) startGPS(); else $('#gpsmsg').textContent='GPS désactivé';
@@ -847,8 +862,7 @@ function tick(){
   $('#sub').textContent=st+(ph.mode==='dist'?(st?' · ':'')+fmt(el):'');
   $('#mini_ph').textContent=ph.label; $('#mini_t').textContent=txt;
   $('#pbar').style.width=Math.max(0,Math.min(100,frac*100))+'%';
-  const sl=cfg.slots[R.act]||DEF.slots.run;
-  for(let i=0;i<3;i++){ const d=TILE_DEFS[sl[i]]||TILE_DEFS.tot; $('#t'+i+'b').textContent=d.v(); $('#t'+i+'s').textContent=d.n; }
+  renderTiles();
   $('#mini_d').textContent=(totalDist()/1000).toFixed(2)+' km';
   sensTick();
 }
@@ -872,12 +886,6 @@ function targetCheck(ph,el){
   }
 }
 function sensTick(){
-  const any=SENS.hr.connected||SENS.pw.connected;
-  $('#sens').classList.toggle('hidden',!any);
-  if(!any) return;
-  $('#hr').textContent=sensFresh(SENS.hr)?SENS.hr.v:'–';
-  $('#pw').textContent=sensFresh(SENS.pw)?SENS.pw.v:'–';
-  $('#cad').textContent=(sensFresh(SENS.pw)&&SENS.pw.cad!=null)?SENS.pw.cad:'–';
   const sec=Math.floor(totalTime());
   if(!R.paused && sec!==R.lastSample){
     R.lastSample=sec;
@@ -956,7 +964,8 @@ function onPos(p){
   if(c.accuracy>30) return;
   const pt={lat:c.latitude,lon:c.longitude,ele:(c.altitude==null||isNaN(c.altitude))?null:c.altitude,t:new Date(p.timestamp),ph:R.i};
   if(sensFresh(SENS.hr)) pt.hr=SENS.hr.v;
-  if(sensFresh(SENS.pw)){ pt.pw=SENS.pw.v; if(SENS.pw.cad!=null) pt.cad=SENS.pw.cad; }
+  if(sensFresh(SENS.pw)) pt.pw=SENS.pw.v;
+  { const c=cadNow(); if(c!=null) pt.cad=c; }
   if(R.last){
     const d=hav(R.last,pt), dt=(pt.t-R.last.t)/1000;
     if(d<2) return;                       // bruit à l'arrêt
@@ -1287,11 +1296,22 @@ $('#nv_clear').addEventListener('click',()=>{ NAV.kind==='dest'?navRestoreRoute(
 /* ----- capteurs Bluetooth (cardio, puissance) ----- */
 const SENS={
   hr:{svc:'0000180d-0000-1000-8000-00805f9b34fb',chr:'00002a37-0000-1000-8000-00805f9b34fb',id:null,name:'',v:null,t:0,connected:false,label:'Cardio'},
+  cs:{svc:'00001816-0000-1000-8000-00805f9b34fb',chr:'00002a5b-0000-1000-8000-00805f9b34fb',id:null,name:'',v:null,t:0,prevRev:null,prevT:null,tc:0,connected:false,label:'Cadence vélo'},
+  ft:{svc:'00001814-0000-1000-8000-00805f9b34fb',chr:'00002a53-0000-1000-8000-00805f9b34fb',id:null,name:'',v:null,t:0,connected:false,label:'Cadence course'},
+  rd:{svc:'6a4e3200-667b-11e3-949a-0800200c9a66',chr:'6a4e3203-667b-11e3-949a-0800200c9a66',id:null,name:'',v:null,t:0,n:0,dist:null,spd:null,raw:'',connected:false,label:'Radar'},
   pw:{svc:'00001818-0000-1000-8000-00805f9b34fb',chr:'00002a63-0000-1000-8000-00805f9b34fb',id:null,name:'',v:null,t:0,cad:null,tc:0,prevRev:null,prevT:null,connected:false,label:'Puissance'}
 };
 const SENS_SAVED=sget('fr_sens',{});
 let BLE=null, bleReady=false;
+const SKEYS=['hr','pw','cs','ft','rd'];
 const sensFresh=S=>S.connected && S.v!=null && Date.now()-S.t<6000;
+function cadNow(){
+  if(sensFresh(SENS.cs)) return SENS.cs.v;
+  if(sensFresh(SENS.ft)) return SENS.ft.v;
+  if(sensFresh(SENS.pw)&&SENS.pw.cad!=null) return SENS.pw.cad;
+  return null;
+}
+function radTxt(){ const r=SENS.rd; if(!r.connected) return '–'; if(Date.now()-r.t>4000||!r.n) return 'RAS'; return r.n+' · '+(r.dist!=null?r.dist+' m':'?'); }
 function setSensStatus(kind,txt){ $('#s_'+kind+'_st').textContent=txt; $('#s_'+kind+'_btn').textContent=SENS[kind].connected?'Déconnecter':'Connecter'; }
 function bytesOf(v){
   if(!v) return [];
@@ -1302,6 +1322,28 @@ function bytesOf(v){
 function onSensData(kind,value){
   const S=SENS[kind], b=bytesOf(value); if(b.length<2) return;
   if(kind==='hr'){ S.v=(b[0]&1)?(b[1]|(b[2]<<8)):b[1]; S.t=Date.now(); return; }
+  if(kind==='ft'){ if(b.length>=4){ S.v=b[3]; S.t=Date.now(); } return; }       // RSC : cadence en pas/min
+  if(kind==='cs'){                                                              // CSC : tours de manivelle
+    let off=1; if(b[0]&1) off+=6;
+    if((b[0]&2) && b.length>=off+4){
+      const revs=b[off]|(b[off+1]<<8), tm=b[off+2]|(b[off+3]<<8);
+      if(S.prevRev!=null){
+        const dr=(revs-S.prevRev+65536)%65536, dt=(tm-S.prevT+65536)%65536;
+        if(dt>0&&dt<32768){ S.v=Math.round(dr/dt*1024*60); S.tc=Date.now(); S.t=Date.now(); }
+        else if(dt===0){ if(Date.now()-S.tc>3000){ S.v=0; S.t=Date.now(); } else S.t=Date.now(); }
+      }
+      S.prevRev=revs; S.prevT=tm;
+    }
+    return;
+  }
+  if(kind==='rd'){                                                              // radar (format expérimental)
+    S.raw=b.map(x=>x.toString(16).padStart(2,'0')).join(' '); S.t=Date.now(); S.v=1;
+    const veh=[]; for(let i=1;i+2<b.length;i+=3){ if(b[i+1]>0) veh.push({d:b[i+1],s:b[i+2]}); }
+    const before=S.n; S.n=veh.length;
+    if(veh.length){ veh.sort((x,y)=>x.d-y.d); S.dist=veh[0].d; S.spd=veh[0].s; } else { S.dist=null; S.spd=null; }
+    if(S.n>before && R && !R.ended){ playTone('double'); vib([300,100,300]); if(cfg.voice) speak('Voiture derrière',true); }
+    return;
+  }
   const flags=b[0]|(b[1]<<8); if(b.length<4) return;
   let p=b[2]|(b[3]<<8); if(p&0x8000) p-=0x10000;
   S.v=Math.max(0,p); S.t=Date.now();
@@ -1337,6 +1379,7 @@ async function sensorConnect(kind,fresh){
     S.connected=true; S.prevRev=null;
     SENS_SAVED[kind]={id,name}; sset('fr_sens',SENS_SAVED);
     setSensStatus(kind,'connecté · '+name);
+    if(kind==='rd') setTimeout(()=>{ if(SENS.rd.connected && !SENS.rd.raw) $('#s_err').textContent='Radar connecté mais aucune trame reçue. Ouvre Garmin Connect pour vérifier qu’il est bien appairé, puis réessaie.'; },8000);
   }catch(e){
     S.connected=false;
     const m=String((e&&e.message)||e);
@@ -1350,7 +1393,7 @@ async function sensorDisconnect(kind){
   S.connected=false; S.v=null; delete SENS_SAVED[kind]; sset('fr_sens',SENS_SAVED);
   setSensStatus(kind,'non connecté');
 }
-['hr','pw'].forEach(k=>{
+SKEYS.forEach(k=>{
   if(SENS_SAVED[k]) $('#s_'+k+'_st').textContent='mémorisé · '+SENS_SAVED[k].name;
   $('#s_'+k+'_btn').addEventListener('click',()=>{ SENS[k].connected?sensorDisconnect(k):sensorConnect(k,true); });
 });
